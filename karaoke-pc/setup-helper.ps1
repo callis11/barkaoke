@@ -4,7 +4,7 @@
 # computer is off or asleep the karaoke PC simply does the work itself, as before.
 #
 # On THIS computer (not the karaoke PC): Start > type PowerShell > right-click > "Run as administrator", then paste:
-#   Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-helper.ps1 | iex
+#   Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/setup-helper.ps1 | iex
 # Safe to run again (it repairs or updates what's there).
 #
 # What it puts on this computer:
@@ -12,7 +12,7 @@
 #     the timing program and its models (200 MB), a log. Nothing is added to your PATH or your own Python.
 #   - Python 3.12 itself, only if C:\Program Files\Python312 isn't there yet.
 #   - a firewall rule "Karaoke helper": port 5560, from the home network only.
-#   - a task "Karaoke helper" that starts it with Windows. It updates its one program file from the bar-ticker repo
+#   - a task "Karaoke helper" that starts it with Windows. It updates its one program file from the barkaoke repo
 #     when the karaoke PC gets an update.
 # To take it all off again: paste the same line with  $env:KARAOKE_HELPER = "remove";  in front of irm.
 # If the karaoke PC isn't found by name, give its address first:  $env:KARAOKE_PC = "192.168.4.100";
@@ -21,7 +21,7 @@ $ErrorActionPreference = "Continue"
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   Write-Host "Run this in a PowerShell window opened with 'Run as administrator'." -ForegroundColor Red; return }
 $H = "C:\ProgramData\karaoke-helper"
-$repo = "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc"
+$repo = "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc"
 $port = 5560
 
 if ($env:KARAOKE_HELPER -eq "remove") {

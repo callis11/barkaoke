@@ -9,7 +9,7 @@ PC, SONGS = f"{ROOT}/pc", f"{ROOT}/songs/video"
 for d in (PC, SONGS, f"{PC}/words-cache/captions", f"{PC}/words-cache/voice", f"{PC}/models"):
     os.makedirs(d, exist_ok=True)
 for f in ("wordfinder.py", "fastvoice.py", "voicealign.py"):
-    shutil.copy(f"/home/claude/bar-ticker/karaoke-pc/{f}", f"{PC}/{f}")
+    shutil.copy(f"/home/claude/barkaoke/karaoke-pc/{f}", f"{PC}/{f}")
 json.dump({"pikaraoke": "http://127.0.0.1:5599", "port": 5556, "songs_dir": f"{ROOT}/songs", "ffmpeg": "/usr/local/bin/ffmpeg",
            "cache": f"{PC}/words-cache", "hear": False, "voice_busy_threads": 2}, open(f"{PC}/wordfinder.json", "w"))
 def add_one(k, cache=True):

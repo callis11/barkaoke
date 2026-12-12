@@ -18,7 +18,7 @@ for d in (PC, SONGS, f"{PC}/words-cache/captions", f"{PC}/words-cache/voice"):
 if not os.path.exists(f"{PC}/models"):
     os.symlink("/tmp/live/pc/models", f"{PC}/models")
 for f in ("wordfinder.py", "fastvoice.py"):
-    shutil.copy(f"/home/claude/bar-ticker/karaoke-pc/{f}", f"{PC}/{f}")
+    shutil.copy(f"/home/claude/barkaoke/karaoke-pc/{f}", f"{PC}/{f}")
 open(f"{PC}/voicealign.py", "w").write('''import json, sys, time
 video, lyr, out = sys.argv[1:4]
 secs = float(open("/tmp/l88/stub_secs").read()) if __import__("os").path.exists("/tmp/l88/stub_secs") else 6

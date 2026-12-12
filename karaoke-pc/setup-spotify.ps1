@@ -1,7 +1,7 @@
 # Spotify on the karaoke PC, for "Jukebox plays on Karaoke PC": installs it (if needed) and makes it
 # open by itself, minimized, every time Windows logs in.
 # Run in a NORMAL PowerShell window (not "Run as administrator": Spotify's installer refuses that):
-#   irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-spotify.ps1 | iex
+#   irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/setup-spotify.ps1 | iex
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ProgressPreference = "SilentlyContinue"

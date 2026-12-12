@@ -2,7 +2,7 @@
 plain one, on the 20 hand-timed songs with words borrowed from 'another version'. Uses the saved listening."""
 import os, sys, random, json, time
 import numpy as np
-sys.path.insert(0, "/home/claude/bar-ticker/karaoke-pc")
+sys.path.insert(0, "/home/claude/barkaoke/karaoke-pc")
 import fastvoice as pv                                     # the real one
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from evaljam import songs, truth

@@ -3,7 +3,7 @@
 $Host.UI.RawUI.WindowTitle = "Update Karaoke"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $K = "C:\ProgramData\karaoke"
-$base = "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc"
+$base = "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc"
 function Installed { if (Test-Path "$K\version.txt") { (Get-Content "$K\version.txt" -Raw).Trim() } else { "none" } }
 function Say($t, $c = "White") { Write-Host $t -ForegroundColor $c }
 

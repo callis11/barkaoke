@@ -1,3 +1,66 @@
+# Handoff: Barkaoke, the karaoke PC system (its own repository since Dec 12, 2026)
+
+Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything
+tested before it's called working. Plain English to him, lead with the answer, say what was tested and what was not.
+
+## THE MOVE (Dec 12, 2026) -- read this first
+
+Andrew, 2:14 am: the karaoke PC "has turned into its own thing ... should be able to live on its own ... I want my
+set up to be all integrated but also live on its own." 8:10 am: "For my personal set up the ticker is fine to host
+everything, if I take the karaoke pc to a friend's I want to be able to work without ticker app."
+
+So the karaoke system moved here from `callis11/bar-ticker`, with its history. **This repository is now the one
+place for karaoke PC code.** PC version at the move: **101** (the numbering carries on from bar-ticker's).
+
+- **Rules, unchanged except for the place:** fetch `main` right before committing (two chats work on this); push a
+  `claude/...` branch, merge it into `main` yourself, then TELL Andrew what changed and what version (he said:
+  "update everything, not ask, just inform"). Raise `karaoke-pc/pc-version.txt` HERE for any PC change (the file has
+  no line break at the end: write it with `printf`). No force-push. Andrew types passwords himself. Never forward
+  router ports. Nothing is deleted on the PC. Update this file after every change.
+- **A chat that only has bar-ticker attached must add this repository to its session first** (`callis11/barkaoke`).
+- **What did NOT move:** the phone remote and the guest page (`index.html`, `play.html`) and `ticker.py`, which also
+  serves them on the PC when there is no ticker ("stand-in"), plus `pictures.py`, icons and fonts. They are the
+  ticker's and stay in bar-ticker; `apply.ps1` here still downloads them from there. A change to the phone pages
+  is a bar-ticker change (the Pi takes it in 2 minutes; the PC's own copy only at its next `apply.ps1` run, so
+  raise the number here too when the PC needs it). Making the remote this repository's own is the next step.
+- **How the PC was switched** (bar-ticker's `tools/move-to-barkaoke/` has the script and the full procedure):
+  1. bar-ticker's `karaoke-pc/apply.ps1` became a hand-over: it reads `apply.ps1` from here, checks it with
+     PowerShell's own parser, and runs it. If it can't, it stops with an error and the PC stays as it was.
+  2. `apply.ps1` here installs `sync.ps1` (parser-checked first; the old one is kept as `sync-before-move.ps1`).
+     The new `sync.ps1` checks THIS repository every 15 minutes and keeps everything `apply.ps1` prints in
+     `update.log`. Its second half still watches bar-ticker's `karaoke-pc/pc-version.txt` as a safety net: if that
+     number ever changes from what it was on the first run (`version-old-home.txt`), the PC runs bar-ticker's
+     `apply.ps1` again. That is how to send a repair if this repository can't be reached.
+  3. The helper on the gaming PC downloads bar-ticker's frozen `fastvoice.py` at every start; that copy fetches
+     this repository's `fastvoice.py` and runs it instead (`new_home()`), and watches the number here.
+- **Has the switch worked? Check, in this order:**
+  1. `C:\ProgramData\karaoke\update.log`: "applying version 101", then "sync.ps1 replaced: this PC now checks
+     github.com/callis11/barkaoke for updates", then "done". "error: the new home's apply.ps1 ..." means the
+     hand-over refused (the PC is untouched and tries again every 15 minutes).
+  2. The files `sync-before-move.ps1` and, 15 minutes later, `version-old-home.txt` exist in `C:\ProgramData\karaoke`.
+  3. THE PROOF: the next version pushed HERE (and only here) reaches the PC. `http://localhost:5555/api/info` ->
+     `version`, also small in a corner of the TV. From that update on, `update.log` holds what `apply.ps1` printed
+     (the firewall lines, "apply: ok ...").
+  4. The gaming PC's `C:\ProgramData\karaoke-helper\helper.log`: "moved: running the copy from
+     github.com/callis11/barkaoke".
+- **Not tested before the move:** anything on Windows. PowerShell could not be run in the cloud workspace, so the
+  three scripts (`sync.ps1`, the hand-over, the part of `apply.ps1` that installs `sync.ps1`) were proofread and
+  syntax-checked with `tools/ps-check.py` only. What protects the PC: the hand-over and the install step both ask
+  PowerShell's own parser on the PC before they replace anything, and a mistake there leaves the old updater in
+  place and still watching the old address.
+- **Next, from Andrew (8:18 am Dec 12): "Once all done, I'll pay for Pro to get code private but keep sites going."**
+  Do NOT make this repository or bar-ticker private before every device has a key: the karaoke PC (`sync.ps1`,
+  `apply.ps1`, `update-now.ps1`), the gaming PC (`helper-run.ps1`, `fastvoice.py`) and the Pi (`git pull`) all
+  download without a login. Plan: a read-only key file on each device that Andrew types in himself, the download
+  lines send it only to `raw.githubusercontent.com/callis11/`, test with this repository made private for a few
+  minutes (it can be flipped back), then bar-ticker and parlay-lab. GitHub Pages on a private repository needs
+  GitHub Pro, and the sites stay public; only the code is hidden.
+
+Everything below the line is bar-ticker's handoff as it stood at the move: karaoke and ticker notes together, the
+history of how this was built. New karaoke notes go ABOVE the line. Ticker notes carry on in bar-ticker's HANDOFF.md.
+
+---
+
 # Handoff: bar ticker + karaoke PC (as of Dec 12, 2026, 8:55 am)
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
@@ -15,8 +78,8 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
   - NOT tested: Windows. PowerShell could not be run in the cloud workspace (running the downloaded `pwsh` was blocked by auto mode). **And the stand-in has STILL never been seen running on the real PC** (see the version 88 note below): that is the one thing between Andrew and a karaoke night at a friend's.
   - **FIRST CHAT, when you next read the PC, please write under this line.** You have no shell there and `update.log` keeps nothing apply.ps1 prints, so version 100 (next item) makes it readable: open **`http://localhost:5555/api/standin?test=1`** on the PC (or `http://karaoke.local:5555/api/standin?test=1` from the home network; it takes up to 25 s). Want: `ok` true; `guest_page` and `app` each with `music_only` true; `log` without a Traceback; `firewall`: one line per rule name, five names, each "network setting: Any | from: LocalSubnet | on: True" (a second line for 80 or 8080 saying "Private, Domain" = the old rule was not removed; "NO RULE" = it was never made), and the line "this PC's network '...' is set to ..."; `ticker_up` true and `ticker` 192.168.5.0 at home. Also the player's log: no "answers but it isn't the ticker" line at home.
   - For Andrew, the real test at home: unplug the ticker for two minutes, wait for the TV's code to work, scan it. Away from home: join the Wi-Fi on the PC, give it a minute (for the first 45 s the front door still points at the ticker), scan the TV's code; the remote app is the same address without `/play`. Song search and new songs need internet; the jukebox/Spotify side needs the ticker; with no gaming PC the karaoke PC times words itself.
-- **THE MOVE TO ITS OWN REPOSITORY: Andrew said YES at 8:08 am Dec 12; name `barkaoke`, public. EVERYTHING IS READY AND TESTED AS FAR AS IT CAN BE; IT IS BLOCKED ON ONE THING: the empty repository does not exist.** This chat's GitHub connection cannot create one on his account (`create_repository`: "403 Resource not accessible by integration"). He was asked at 8:20 am to create an empty public `callis11/barkaoke` at github.com/new (no README) and, if his Claude GitHub app is set to "Only select repositories", to add it there. At 8:50 am it still wasn't visible to this session (`add_repo`: not found). **Until it is done, nothing has moved: `karaoke-pc/` here is still the one home, keep committing here.**
-  - **The whole move is a script: `tools/move-to-barkaoke/` (README.md there has the design, the procedure, the checks and what to do if it goes wrong).** `move.py new` builds the new repository from a full clone (history carried, addresses switched, PC version = current + 1); `move.py old` turns `karaoke-pc/` here into the hand-over. Whoever runs it: fetch main first, it takes the PC version from main, so it can be run after more karaoke commits land here.
+- **THE MOVE TO ITS OWN REPOSITORY: DONE on Dec 12, about 9:10 am (see the top of this file). Andrew said YES at 8:08 am; name `barkaoke`, public. He created the empty repository himself at 8:57 am: this chat's GitHub connection cannot create one on his account ("403 Resource not accessible by integration", also with his "Create repositories: always allow").**
+  - **The whole move is a script: `tools/move-to-barkaoke/` in bar-ticker (README.md there has the design, the procedure, the checks and what to do if it goes wrong).** `move.py new` builds the new repository from a full clone (history carried, addresses switched, PC version = current + 1); `move.py old` turns `karaoke-pc/` here into the hand-over. Whoever runs it: fetch main first, it takes the PC version from main, so it can be run after more karaoke commits land here.
   - In short: bar-ticker's `apply.ps1` becomes a hand-over that runs the new home's `apply.ps1` only after PowerShell's own parser on the PC accepts it (else it errors and the PC stays as it is, retrying every 15 min); the new home's `apply.ps1` installs a new `sync.ps1` (parser-checked, old one kept) that checks the new home, keeps everything `apply.ps1` prints in `update.log`, and still watches this repository's `karaoke-pc/pc-version.txt` as a safety net; the gaming PC's helper follows by itself through a frozen `fastvoice.py` left here; the old setup lines become one-line forwarders. The phone pages and `ticker.py` stay here and stay shared.
   - Tested Dec 12 on scratch copies of the real repository: both halves of `move.py` (163 commits of history; player, word finder, slow tool and TV page byte for byte unchanged); the helper following the move in five cases with the real program. NOT tested: PowerShell actually running (blocked in the cloud workspace), so the three scripts are proofread and syntax-checked only.
   - **After the move, from Andrew (8:12-8:18 am): he wants the code PRIVATE and will pay for GitHub Pro "to get code private but keep sites going."** Looked up: GitHub Free serves Pages from public repositories only, Pro also from private ones, and the site itself stays public either way (only the code is hidden). Claude needs no new connector: private repositories go through the same GitHub connection, the Claude GitHub app just has to be allowed to see them (there are reports of private repositories on personal accounts not showing up, so try one first). It is a separate job AFTER the move: the karaoke PC, the gaming PC and the Pi all download without a login today, so each needs a read-only key first (Andrew types it himself; send it only to `raw.githubusercontent.com/callis11/`), then test with barkaoke made private for a few minutes (it can be flipped back), then the rest. `ticker.py` also reads `alerts/alerts.ticker` by its raw address and the Spotify return page is `callis11.github.io/bar-ticker/spotify.html`. Do not make anything private before that.
@@ -150,7 +213,7 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 ## The setup
 - **Ticker** (Pi 4, 5 LED panels, 192.168.5.0 / ticker.local): `ticker.py`, phone app `index.html` (Home / Ticker / Music / Setup), guest page `play.html` (ticker.local/play). Pulls GitHub every 2 minutes on its own.
 - **Karaoke PC** (wo-we P7, Windows 11, karaoke.local): `karaoke-pc/barkaoke.py` (player :5555, TV page `tv.html`) and `karaoke-pc/wordfinder.py` (words + report cards :5556). Updates when `karaoke-pc/pc-version.txt` changes (checks every 15 min), or right away in admin PowerShell:
-  `Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/apply.ps1 | iex`
+  `Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/apply.ps1 | iex`
   The TV shows the installed version in its bottom-right corner.
 - **PC version on main: 70.** The PC was on 68 at 6:50 am Dec 11; 69 and 70 not confirmed yet.
 
@@ -750,7 +813,7 @@ with an NVIDIA card on the same network.
   "Helper on: NAME (its graphics card does the work)" and the helper's own time line.
 
 *Setting it up (Andrew, once, on the gaming PC, PowerShell as administrator):*
-`Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-helper.ps1 | iex`
+`Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/setup-helper.ps1 | iex`
 It finds the card (nvidia-smi), installs Python 3.12 if missing, a private venv in `C:\ProgramData\karaoke-helper` with
 `torch==2.7.1` from PyTorch's `cu126` index (`cu128` for an RTX 50-series card, `cpu` with no NVIDIA card), the timing
 program and models, a firewall rule (port 5560, local subnet only) and a start-up task "Karaoke helper" (SYSTEM).

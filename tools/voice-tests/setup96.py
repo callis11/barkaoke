@@ -22,7 +22,7 @@ for d in (PC, VID, KAR, f"{PC}/words-cache/captions", f"{PC}/words-cache/voice")
     os.makedirs(d, exist_ok=True)
 os.symlink("/tmp/live/pc/models", f"{PC}/models")
 for f in ("wordfinder.py", "fastvoice.py"):
-    shutil.copy(f"/home/claude/bar-ticker/karaoke-pc/{f}", f"{PC}/{f}")
+    shutil.copy(f"/home/claude/barkaoke/karaoke-pc/{f}", f"{PC}/{f}")
 cfg = {"pikaraoke": "http://127.0.0.1:5599", "port": 5557, "songs_dir": f"{ROOT}/songs", "ffmpeg": "/usr/local/bin/ffmpeg",
        "cache": f"{PC}/words-cache", "hear": False, "plain": False, "voice_busy_threads": 2, "fast_threads": 2,
        "lyrics_site": "http://127.0.0.1:5598/api"}

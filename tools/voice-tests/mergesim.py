@@ -2,7 +2,7 @@
 starting from rough timings of different quality. Scored against the hand-made line times."""
 import json, os, random, sys
 import numpy as np
-sys.path.insert(0, "/home/claude/bar-ticker/karaoke-pc")
+sys.path.insert(0, "/home/claude/barkaoke/karaoke-pc")
 import wordfinder as wf
 from evaljam import songs, truth
 random.seed(11)

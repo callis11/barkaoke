@@ -76,7 +76,7 @@
 3. **No player to install:** the GitHub sync installs Bar Karaoke (our player), yt-dlp and Deno by itself after step 4. (If PiKaraoke was installed earlier, it's switched off automatically.)
 4. **Run the setup script:** Start > type PowerShell > right-click > **Run as administrator**, then paste:
    ```
-   Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-windows.ps1 | iex
+   Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/setup-windows.ps1 | iex
    ```
    It turns on Remote Desktop and SSH, opens the firewall for the player, stops sleep, stops surprise restarts, adds the weekly update and the GitHub sync, and names the PC `karaoke`. When it says Done, run `Restart-Computer`.
 5. **Auto-login:** Win+R, `netplwiz`, untick "Users must enter a user name and password", OK, type the password once.
@@ -95,7 +95,7 @@
 ## 3b. Spotify on the PC (only for "Jukebox plays on Karaoke PC")
 1. On the PC (Remote Desktop), open a **normal** PowerShell window (not administrator) and run:
    ```
-   irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-spotify.ps1 | iex
+   irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/setup-spotify.ps1 | iex
    ```
    It installs Spotify if needed and sets it to open by itself, minimized, at every login.
 2. Spotify opens: sign in with the bar's Spotify account (the same one the ticker uses). Only the first time.

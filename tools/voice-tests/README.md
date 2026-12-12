@@ -3,7 +3,7 @@
 These are the scripts behind the numbers in `HANDOFF.md` items 21 to 25. They were written in a cloud sandbox and
 are saved here so the next chat can run the same tests instead of rebuilding them. **Nothing on the ticker or the
 karaoke PC uses this folder.** Paths inside the scripts are the sandbox's (`/home/claude/research`, `/tmp/jamcache`,
-`/tmp/live`, `/tmp/l88`, `/home/claude/bar-ticker`): recreate those or change them.
+`/tmp/live`, `/tmp/l88`, `/home/claude/barkaoke`): recreate those or change them.
 
 ## What you need first
 1. The 20 hand-timed test songs: `git clone https://github.com/f90/jamendolyrics /home/claude/research/jam`

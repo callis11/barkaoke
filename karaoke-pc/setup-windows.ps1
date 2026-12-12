@@ -1,6 +1,6 @@
 # Karaoke PC (Windows 10 Pro) one-time setup. Run ONCE after the factory reset and after installing PiKaraoke.
 # Open Start > type PowerShell > right-click "Run as administrator", then paste:
-#   Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-windows.ps1 | iex
+#   Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/setup-windows.ps1 | iex
 # Not yet tested on the Z83-V. Read the messages as it runs.
 $ErrorActionPreference = "Continue"
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -44,7 +44,7 @@ Register-ScheduledTask -TaskName "PiKaraoke weekly update" -Action $act -Trigger
 
 Write-Host "7/8 Auto-sync from GitHub every 15 minutes (changes I push to karaoke-pc/ reach this PC by themselves)"
 $sd = "C:\ProgramData\karaoke"; New-Item -ItemType Directory -Force $sd | Out-Null
-Invoke-WebRequest "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/sync.ps1" -OutFile "$sd\sync.ps1" -UseBasicParsing
+Invoke-WebRequest "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/sync.ps1" -OutFile "$sd\sync.ps1" -UseBasicParsing
 $sact = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$sd\sync.ps1`""
 $strg = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 9999)
 $sprn = New-ScheduledTaskPrincipal -UserId "SYSTEM" -RunLevel Highest

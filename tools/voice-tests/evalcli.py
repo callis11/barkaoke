@@ -2,7 +2,7 @@
 import csv, json, os, subprocess, sys, time, random
 import numpy as np
 from evaljam import songs, truth, JAM
-PROG = "/home/claude/bar-ticker/karaoke-pc/fastvoice.py"
+PROG = "/home/claude/barkaoke/karaoke-pc/fastvoice.py"
 MODELS = "/tmp/fv_models"
 OUT = "/tmp/fv_out"; os.makedirs(OUT, exist_ok=True)
 mode = sys.argv[1] if len(sys.argv) > 1 else "free"          # free | rough7 (rough timing 7 s late and jittery) | roughgood

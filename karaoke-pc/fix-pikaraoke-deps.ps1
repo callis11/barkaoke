@@ -1,6 +1,6 @@
 # Installs what PiKaraoke's installer needs WITHOUT winget (winget is often broken on a fresh Windows 10):
 # ffmpeg, the Visual C++ runtime, and Deno. Run in PowerShell as administrator:
-#   irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/fix-pikaraoke-deps.ps1 | iex
+#   irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/fix-pikaraoke-deps.ps1 | iex
 # Then close PowerShell and run the PiKaraoke setup again.
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
