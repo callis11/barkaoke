@@ -22,7 +22,8 @@ So the goal is settled: barkaoke, bar-ticker AND parlay-lab private, every websi
    sign-in return page (`spotify.html`) and the demo copy of the phone app (`index.html`, `play.html`). So before
    the flip, the site has to be cut down to a folder holding only the pages that must be public, and Andrew has to
    point Pages at that folder (GitHub -> the repository -> Settings -> Pages; the API for it is not open to Claude).
-   Decision for Andrew: keep the public demo of the phone app (then that page's code stays public) or drop it.
+   **Decided, Andrew 10:11 am Dec 12: KEEP the public demo of the phone app** (he was told its page code stays
+   readable). So the site folder holds `spotify.html`, `index.html`, `play.html`, the manifests and icons.
    This repository (barkaoke) has no website: nothing to do here.
 3. **ParlayLabs (`callis11/parlay-lab`) needs three things before it can go private** (read from a copy of the
    repository on Dec 12; that repository belongs to another Project, and this chat is not allowed to write to it,
@@ -61,8 +62,8 @@ So the goal is settled: barkaoke, bar-ticker AND parlay-lab private, every websi
 
 ## The plan
 
-**Step 0. First see that the move worked.** Top of `HANDOFF.md`, "Has the switch worked?". Don't build on the new
-`sync.ps1` before a version pushed only here has reached the PC.
+**Step 0. First see that the move worked.** Top of `HANDOFF.md`. Andrew saw version 101 on the PC at 10:11 am
+Dec 12 (the hand-over ran). Version 102 exists only here: don't build on the new `sync.ps1` before the PC shows 102.
 
 **Step 1. Every download can carry the key, and still works without one.** While the repositories are public
 nothing changes; that is what makes this safe to roll out first.
@@ -95,7 +96,6 @@ he makes it public again (one tap, nothing lost), fix, retry. Then bar-ticker th
 commit. ParlayLabs last, by its own chat, once the three things in point 3 are done.
 
 ## Not decided / open
-- Keep or drop the public demo of the phone app (point 2).
 - ParlayLabs' jobs: the 1-core runner, a small budget, or fewer runs (point 3). Its chat and Andrew decide.
 - After the flip the old address safety net in `sync.ps1` (part 2) can only work with the key too: give it the
   same two-way fetch in step 1.

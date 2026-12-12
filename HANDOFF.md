@@ -60,9 +60,23 @@ place for karaoke PC code.** PC version at the move: **101** (the numbering carr
   repositories code private. But sites open." So all three go private, in the order in that file. This chat was
   not allowed to write to the ParlayLabs repository: that Project's own chat has to be told (Andrew was asked to
   pass it on). Step 0 of the job is seeing that the move worked.
-- **Not confirmed yet (9:15 am Dec 12): that the PC took versions 99, 100 and 101.** Andrew is away and this chat
-  can't see the PC. First chat: the checks above, and for 99/100 the one address `http://localhost:5555/api/standin?test=1`
-  (see versions 99 and 100 below the line).
+- **Andrew, 10:11 am Dec 12: "On version 101."** So the hand-over worked: only this repository's `apply.ps1` writes
+  the number the player shows, so the PC's old `sync.ps1` ran bar-ticker's hand-over, which ran `apply.ps1` from
+  here. Not shown by that number: whether `sync.ps1` was replaced and whether the new one works.
+- **Version 102 (extra-effort chat, ~10:20 am Dec 12) IS THE PROOF, and it exists only in this repository
+  (bar-ticker's number stays 101). If the PC reaches 102, the new `sync.ps1` works.** What it adds, in
+  `barkaoke.py`: **`http://localhost:5555/api/updates`** (`updates_view()`), a page that shows what updates did on
+  the PC without a PowerShell window: `version` / `installed`, `checks` (which repository `sync.ps1` on the PC
+  looks at: want `callis11/barkaoke`), `keeps_what_updates_print` (want true), `old_sync_kept` (want true:
+  `sync-before-move.ps1` is there), `old_address_number` (want 101, written by the safety net on the new
+  `sync.ps1`'s first run), `log` (the last 80 lines of `update.log`; from 102 on it holds everything `apply.ps1`
+  prints, so the five "firewall: ..." lines and "apply: ok" should be there) and `firewall` (`firewall.txt`).
+  Tested here with the real player on made-up files: a PC that hasn't moved (`checks` callis11/bar-ticker), one
+  that has, a log written two bytes a letter, files missing. NOT tested: Windows.
+  **FIRST CHAT (or Andrew, on his phone at home: `http://karaoke.local:5555/api/updates`): write what it shows
+  under this line.** If the PC stays on 101 for more than half an hour: the new `sync.ps1` is not doing its job;
+  see "If it goes wrong" in bar-ticker's `tools/move-to-barkaoke/README.md` (a repair goes through the old address).
+  Also still to read for 99 and 100: `http://localhost:5555/api/standin?test=1` (want `ok` true).
 
 Everything below the line is bar-ticker's handoff as it stood at the move: karaoke and ticker notes together, the
 history of how this was built. New karaoke notes go ABOVE the line. Ticker notes carry on in bar-ticker's HANDOFF.md.

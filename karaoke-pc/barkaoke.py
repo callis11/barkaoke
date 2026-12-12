@@ -1213,6 +1213,34 @@ def standin_listening():
         return False
 
 
+def updates_view():
+    """What the last updates did on this PC, for someone who can't open a PowerShell window on it: /api/updates.
+    Which place sync.ps1 checks (the move from bar-ticker to barkaoke, Dec 12, 2026), whether the old address is
+    still watched as a safety net, the end of update.log and the firewall file."""
+    k = os.path.dirname(HERE)                                  # C:\ProgramData\karaoke
+
+    def text(name):
+        try:
+            with open(os.path.join(k, name), "rb") as f:
+                b = f.read()
+        except OSError:
+            return None
+        if b[:2] in (b"\xff\xfe", b"\xfe\xff"):               # PowerShell sometimes writes two bytes a letter
+            return b.decode("utf-16", errors="replace")
+        return b.decode("utf-8-sig", errors="replace")
+
+    sync = text("sync.ps1") or ""
+    m = re.search(r'^\$base\s*=\s*"https://raw\.githubusercontent\.com/([^"/]+/[^"/]+)/', sync, re.M)
+    log = [x.rstrip()[:240] for x in (text("update.log") or "").splitlines() if x.strip()]
+    return {"version": pc_version(), "installed": (text("version.txt") or "").strip()[:8],
+            "checks": m.group(1) if m else ("" if sync else "sync.ps1 can't be read"),
+            "keeps_what_updates_print": "*>&1" in sync,
+            "old_sync_kept": text("sync-before-move.ps1") is not None,
+            "old_address_number": (text("version-old-home.txt") or "").strip()[:8] or None,
+            "log": log[-80:], "log_lines": len(log),
+            "firewall": [x.strip() for x in (text("firewall.txt") or "").splitlines() if x.strip()][:20]}
+
+
 STANDIN_TEST = threading.Lock()
 
 
@@ -1418,6 +1446,8 @@ class H(BaseHTTPRequestHandler):
             return front_door(self, "/" if u.path == "/app" else "/play")
         if u.path == "/api/qr":
             return self.reply(200, guest_qr())
+        if u.path == "/api/updates":                           # what the last updates did (see updates_view)
+            return self.reply(200, updates_view())
         if u.path == "/api/standin" and q.get("test"):         # can this PC run without the ticker? (takes up to 25 s)
             return self.reply(200, standin_test())
         if u.path == "/api/standin":
