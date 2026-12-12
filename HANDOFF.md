@@ -54,9 +54,12 @@ place for karaoke PC code.** PC version at the move: **101** (the numbering carr
   checked or typed on the devices). Three things stand between today and a safe flip: (1) the karaoke PC, the gaming
   PC and the Pi all download without a login and each needs a read-only key first; (2) bar-ticker's website
   publishes the WHOLE repository from its top folder (`callis11.github.io/bar-ticker/ticker.py` hands out the
-  program), so the site must be cut down to its pages first or private hides nothing; (3) ParlayLabs should stay
-  public: its automatic jobs run about 980 times a week, free on a public repository, about 4,200 metered minutes
-  a month on a private one against Pro's 3,000. Step 0 of that job is seeing that the move worked.
+  program), so the site must be cut down to its pages first or private hides nothing; (3) ParlayLabs needs
+  its own three fixes first (its timer reads a file from the repository with no login and would stop at once; its
+  980 automatic runs a week stop being free; its website also publishes everything). Andrew, 9:10 am: "Want all
+  repositories code private. But sites open." So all three go private, in the order in that file. This chat was
+  not allowed to write to the ParlayLabs repository: that Project's own chat has to be told (Andrew was asked to
+  pass it on). Step 0 of the job is seeing that the move worked.
 - **Not confirmed yet (9:15 am Dec 12): that the PC took versions 99, 100 and 101.** Andrew is away and this chat
   can't see the PC. First chat: the checks above, and for 99/100 the one address `http://localhost:5555/api/standin?test=1`
   (see versions 99 and 100 below the line).
