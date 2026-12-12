@@ -48,13 +48,18 @@ place for karaoke PC code.** PC version at the move: **101** (the numbering carr
   syntax-checked with `tools/ps-check.py` only. What protects the PC: the hand-over and the install step both ask
   PowerShell's own parser on the PC before they replace anything, and a mistake there leaves the old updater in
   place and still watching the old address.
-- **Next, from Andrew (8:18 am Dec 12): "Once all done, I'll pay for Pro to get code private but keep sites going."**
-  Do NOT make this repository or bar-ticker private before every device has a key: the karaoke PC (`sync.ps1`,
-  `apply.ps1`, `update-now.ps1`), the gaming PC (`helper-run.ps1`, `fastvoice.py`) and the Pi (`git pull`) all
-  download without a login. Plan: a read-only key file on each device that Andrew types in himself, the download
-  lines send it only to `raw.githubusercontent.com/callis11/`, test with this repository made private for a few
-  minutes (it can be flipped back), then bar-ticker and parlay-lab. GitHub Pages on a private repository needs
-  GitHub Pro, and the sites stay public; only the code is hidden.
+- **Next: MAKING THE CODE PRIVATE. The whole job is written up in `TASK-private.md` (findings, plan, what is not
+  decided). NOT started; nothing is private.** Andrew, 8:18 am Dec 12: "Once all done, I'll pay for Pro to get code
+  private but keep sites going." 9:05 am: "The account is now pro" (he was away from home, so nothing could be
+  checked or typed on the devices). Three things stand between today and a safe flip: (1) the karaoke PC, the gaming
+  PC and the Pi all download without a login and each needs a read-only key first; (2) bar-ticker's website
+  publishes the WHOLE repository from its top folder (`callis11.github.io/bar-ticker/ticker.py` hands out the
+  program), so the site must be cut down to its pages first or private hides nothing; (3) ParlayLabs should stay
+  public: its automatic jobs run about 980 times a week, free on a public repository, about 4,200 metered minutes
+  a month on a private one against Pro's 3,000. Step 0 of that job is seeing that the move worked.
+- **Not confirmed yet (9:15 am Dec 12): that the PC took versions 99, 100 and 101.** Andrew is away and this chat
+  can't see the PC. First chat: the checks above, and for 99/100 the one address `http://localhost:5555/api/standin?test=1`
+  (see versions 99 and 100 below the line).
 
 Everything below the line is bar-ticker's handoff as it stood at the move: karaoke and ticker notes together, the
 history of how this was built. New karaoke notes go ABOVE the line. Ticker notes carry on in bar-ticker's HANDOFF.md.
