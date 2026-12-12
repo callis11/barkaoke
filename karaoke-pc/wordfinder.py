@@ -2158,12 +2158,21 @@ def watcher():
             if not CFG["songs_dir"]:
                 found = glob.glob(r"C:\Users\*\karaoke-songs")
                 CFG["songs_dir"] = found[0] if found else ""
-        d = CFG.get("songs_dir")
-        if d and os.path.isdir(d):
-            folders = [d] + [os.path.join(d, x) for x in ("karaoke", "video") if os.path.isdir(os.path.join(d, x))]
-            files = [os.path.join(fd, f) for fd in folders for f in os.listdir(fd) if f.lower().endswith(VIDEO)]
-            for f in sorted(files, key=lambda f: -os.path.getmtime(f)):
-                remember(f)
+        try:                                                  # nothing here may end this thread: it is what notices new songs.
+            d = CFG.get("songs_dir")                          # (Dec 12, 9:27 am: a file moved between the listing and its
+            if d and os.path.isdir(d):                        #  date being read, FileNotFoundError, and no new song was
+                folders = [d] + [os.path.join(d, x) for x in ("karaoke", "video") if os.path.isdir(os.path.join(d, x))]   # picked up until the next restart)
+                files = [os.path.join(fd, f) for fd in folders for f in os.listdir(fd) if f.lower().endswith(VIDEO)]
+                when = {}
+                for f in files:
+                    try:
+                        when[f] = os.path.getmtime(f)
+                    except OSError:
+                        pass                                  # gone already (retired, renamed, still arriving)
+                for f in sorted(when, key=lambda f: -when[f]):
+                    remember(f)
+        except Exception as ex:
+            log("watcher: couldn't list the songs this time:", repr(ex)[:160])
         time.sleep(5)
 
 
