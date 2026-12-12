@@ -818,7 +818,7 @@ def prep(songs):
     background and they're instant on the night. Stops when the disk gets low."""
     if PREP["running"]:
         return
-    songs = songs[:300]                                        # (the guests' page lists alone are about 160 songs)
+    songs = songs[:450]                                        # (the ticker sends up to 450: lists, favorites, charts, artists' best-known)
     PREP.update(running=True, at=time.strftime("%Y-%m-%d %H:%M"), asked=len(songs), queued=0, done=0, now="", missed=[])
     try:
         for kind in ("karaoke", "video"):                      # every karaoke version first: they carry the words
