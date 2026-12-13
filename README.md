@@ -56,6 +56,9 @@ sung, and the Spotify jukebox side works. The PC notices by itself when the tick
 
 When the helper is off or asleep, the karaoke PC does the work itself.
 
+**A travelling player.** A second small PC that goes to a friend's house and plays what the PC at home has
+prepared, pulled over a private link (Tailscale). It never analyzes a song. `TRAVEL.md` has the setup and how it works.
+
 ## What's where
 
 | Path | What it is |
@@ -66,6 +69,7 @@ When the helper is off or asleep, the karaoke PC does the work itself.
 | `karaoke-pc/voicealign.py` | The slow way of the same, kept as a backup |
 | `karaoke-pc/apply.ps1`, `sync.ps1`, `update-now.ps1`, `pc-version.txt` | How the PC updates itself |
 | `karaoke-pc/setup-windows.ps1`, `setup-helper.ps1` | One-time setup of the karaoke PC and of a helper PC |
+| `karaoke-pc/setup-link.ps1`, `setup-travel.ps1`, `TRAVEL.md` | A travelling player: the two setup lines and how it works |
 | `tools/voice-tests/`, `tools/away-test/`, `tools/ps-check.py` | How things were tested without the real PC |
 | `HANDOFF.md` | Where things stand, for whoever works on this next. Start there. |
 

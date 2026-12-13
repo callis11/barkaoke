@@ -2144,6 +2144,15 @@ def watcher():
                     want_voice(f)
                     line.add(os.path.basename(f))
                     order.append(os.path.basename(f))
+            try:                                              # a travelling player's line (it plays elsewhere, this PC does
+                for f in pk_get("/api/remote/files") or []:   # its word work): as urgent as a song in line here
+                    if f and os.path.exists(f):
+                        remember(f, first=True)
+                        want_voice(f)
+                        line.add(os.path.basename(f))
+                        order.append(os.path.basename(f))
+            except Exception:
+                pass                                          # (an older player doesn't have that page)
             STATE["line_order"] = order                       # the line in play order (the set below has no order)
             if isinstance(q, list) and q:
                 line.add("(line)")                            # someone's waiting even if their song isn't here yet
@@ -4330,6 +4339,10 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--scan":
         print(json.dumps(scan(sys.argv[2], float(CFG["align_secs"])), indent=1))
         return
+    if os.path.exists(os.path.join(HERE, "travel.json")):     # a travelling player (see barkaoke.py): the PC at home does
+        log("travel.json is here: this PC is a travelling player, so the word finder stays asleep")   # every bit of word
+        while True:                                           # work, and the player answers on this port itself
+            time.sleep(3600)
     review_note("load")                                       # last night's tally, for the phone app
     threading.Thread(target=watcher, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()

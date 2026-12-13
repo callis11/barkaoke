@@ -78,6 +78,16 @@ try {
   Set-Content "$K\firewall.txt" $fw -Encoding ASCII
 } catch { Write-Host "  firewall.txt not written: $($_.Exception.Message)" }
 
+# Version 106: two kinds of PC don't get the heavy word tools.
+#   $travel: a travelling player (C:\ProgramData\karaoke\travel.json, made by setup-travel.ps1). Its songs and words
+#            come from the karaoke PC at home (TRAVEL.md): it needs the player, the pages and the downloader only.
+#   $small:  under 6 GB of memory (the old Atom mini PC has 4). Voice timing needs more than that and 1.7 GB of a
+#            small drive. Such a PC still reads words off karaoke videos, as it did before voice timing existed.
+$travel = Test-Path "$K\travel.json"
+$small = $travel
+try { if ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory -lt 6000000000) { $small = $true } } catch { }
+if ($travel) { Write-Host "apply: this PC is a TRAVELLING player: songs and words come from the karaoke PC at home" } elseif ($small) { Write-Host "apply: under 6 GB of memory: voice timing is not installed on this PC" }
+
 Write-Host "apply: Python"
 $py = "C:\Program Files\Python312\python.exe"
 if (-not (Test-Path $py)) {
@@ -120,8 +130,9 @@ if (-not $ff) {
 
 Write-Host "apply: voice timing (takes the music away, lines the lyrics up with the singer; overnight, testing only)"
 # about 1.5 GB, one time. If any of it fails the word finder just carries on without it (it says so on /status?voice=1).
-& $py -c "import torch, demucs, transformers" 2>$null
-if ($LASTEXITCODE -ne 0) {
+$needVoice = $false
+if ($small) { Write-Host "  not on this PC (travelling, or under 6 GB of memory)" } else { & $py -c "import torch, demucs, transformers" 2>$null; $needVoice = ($LASTEXITCODE -ne 0) }
+if ($needVoice) {
   & $py -m pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu 2>&1 | Out-String | Write-Host
   & $py -m pip install --quiet demucs==4.0.1 transformers==4.46.3 numpy 2>&1 | Out-String | Write-Host
   & $py -c "import torch, demucs, transformers; print('voice timing: installed, torch', torch.__version__)" 2>&1 | Out-String | Write-Host
@@ -131,13 +142,14 @@ Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/vo
 Write-Host "apply: fast voice timing (the same job in seconds: a lighter separator and a model made for sung lyrics)"
 # two small packages (how words are said) and about 200 MB of models from GitHub, one time. If any of it fails the word
 # finder carries on without it and says so on /status?voice=1 (voice.fast.off).
-& $py -c "import cmudict, importlib.util as u, sys; sys.exit(0 if u.find_spec('g2p_en') else 1)" 2>$null
-if ($LASTEXITCODE -ne 0) {
+$needFast = $false
+if ($small) { Write-Host "  not on this PC (travelling, or under 6 GB of memory)" } else { & $py -c "import cmudict, importlib.util as u, sys; sys.exit(0 if u.find_spec('g2p_en') else 1)" 2>$null; $needFast = ($LASTEXITCODE -ne 0) }
+if ($needFast) {
   & $py -m pip install --quiet cmudict==1.1.3 2>&1 | Out-String | Write-Host
   & $py -m pip install --quiet --no-deps g2p_en==2.1.0 2>&1 | Out-String | Write-Host
 }
 Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/fastvoice.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\fastvoice.py"
-& $py "$K\fastvoice.py" --fetch "$K\models" 2>&1 | Out-String | Write-Host
+if (-not $small) { & $py "$K\fastvoice.py" --fetch "$K\models" 2>&1 | Out-String | Write-Host }
 
 Write-Host "apply: word finder"
 Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/wordfinder.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\wordfinder.py"

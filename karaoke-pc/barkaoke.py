@@ -13,6 +13,7 @@
 Runs on the karaoke PC: python barkaoke.py   (settings in barkaoke.json next to it: port, songs folder, tools)
 """
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -45,6 +46,16 @@ try:
         CFG.update(json.load(f))
 except Exception:
     pass
+
+
+try:                                                           # a travelling player has travel.json one folder up:
+    with open(os.path.join(os.path.dirname(HERE), "travel.json"), encoding="utf-8-sig") as f:   # see "a travelling player" below
+        CFG.update({k: v for k, v in json.load(f).items() if k in ("home", "songs", "keep_gb", "name")})
+except Exception:
+    pass
+HOME = str(CFG.get("home") or "").rstrip("/")                  # the karaoke PC at home, e.g. http://karaoke:5555 ("" = this IS a home PC)
+WF_URL = str(CFG.get("wf") or "http://127.0.0.1:5556").rstrip("/")   # the word finder on this PC
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # straight there, never through a proxy set in Windows
 
 
 def tool(name, extra=()):
@@ -296,6 +307,10 @@ def have(yt):
 def search(q, kind):
     """Songs for a search: on the PC already first, then YouTube, best match first."""
     kind = "video" if kind == "video" else "karaoke"
+    if HOME:                                                   # travelling: home's library and home's search
+        res = travel_search(q, kind)
+        if res is not None:
+            return res                                        # (home not answering: what's on this PC, then YouTube, as below)
     want = norm(q)
     local = [dict(v, yt=k, have=True, score=10.0) for k, v in LIB.items()
              if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)
@@ -391,6 +406,9 @@ def find_alt(e):
         res = [r for r in search(e["song"], e["alt_kind"]) if r["score"] >= 0 and r.get("trusted", True) and r["yt"] not in TRIES.get("_retired", [])]
         if res:
             e["alt"] = res[0]["yt"]
+            e["alt_meta"] = (res[0]["title"], res[0].get("channel", ""), res[0].get("dur", 0))
+            if HOME:                                          # travelling: every song is a copy over the link, so the other
+                return                                        # version is only fetched when somebody asks for the switch
             # a sing along's karaoke version carries its timing and fill: get it right after the guest's video, not later
             DL.want(res[0]["yt"], res[0]["title"], e["alt_kind"], res[0]["channel"], res[0]["dur"], low=e["alt_kind"] != "karaoke")
     except Exception as ex:
@@ -416,6 +434,11 @@ def public(e, tl=None):
 
 # ---------------- how long until each song is ready / starts ----------------
 DL_TIMES = []                                                 # seconds the last downloads took
+DL_FAILED = {}                                                # youtube id -> when its download last failed (a traveller is told)
+
+
+class Sorry(RuntimeError):
+    """A download that failed for a reason worth telling the guest in its own words."""
 WF = {"at": 0, "st": {}}                                      # the word finder's /status, refreshed every few seconds
 
 
@@ -425,14 +448,14 @@ WORDS_OK = {"at": 0, "ok": {}}                                # {youtube id: 1 w
 def word_finder_loop():
     while True:
         try:
-            with urllib.request.urlopen("http://127.0.0.1:5556/status", timeout=3) as r:
+            with urllib.request.urlopen(WF_URL + "/status", timeout=3) as r:
                 WF.update(st=json.loads(r.read() or b"{}"), at=time.time())
         except Exception:
             WF["st"] = {}
         if time.time() - WORDS_OK["at"] > 90:
             WORDS_OK["at"] = time.time()
             try:
-                with urllib.request.urlopen("http://127.0.0.1:5556/ok", timeout=20) as r:
+                with urllib.request.urlopen(WF_URL + "/ok", timeout=20) as r:
                     WORDS_OK["ok"] = json.loads(r.read() or b"{}")
             except Exception:
                 pass
@@ -609,18 +632,103 @@ class Downloader:
                 self.done_one(j["yt"])
             except Exception as ex:
                 log("download failed:", j["title"], ex)
+                DL_FAILED[j["yt"]] = time.time()
                 with LOCK:
                     if j in self.jobs:
                         self.jobs.remove(j)
                     for e in STATE["queue"]:
                         if e["yt"] == j["yt"]:
-                            e["status"], e["err"] = "failed", "Couldn't get this one. Try another version."
+                            e["status"], e["err"] = "failed", str(ex) if isinstance(ex, Sorry) else "Couldn't get this one. Try another version."
             finally:
                 with LOCK:
                     if j in self.running:
                         self.running.remove(j)
 
+    def progress(self, j, pct):
+        j["progress"] = float(pct)
+        for e in STATE["queue"]:
+            if e["yt"] == j["yt"]:
+                e["progress"] = j["progress"]
+
+    def from_home(self, j):
+        """Travelling: copy this song from the karaoke PC at home (which fetches it first if it doesn't have it).
+        True = it's here now. False = home can't be reached and it's a karaoke version, which carries its own words:
+        get that straight from YouTube like any PC would. Anything else that goes wrong is an error (the guest sees
+        "couldn't get this one")."""
+        t0 = time.time()
+        TRAVEL["want"][j["yt"]] = {k: j.get(k) for k in ("yt", "title", "kind", "channel", "dur")}
+        TRAVEL_NOW.set()
+        try:
+            while True:                                        # 1. until home has the video
+                fresh = time.time() - TRAVEL["at"] < 15
+                s = TRAVEL["songs"].get(j["yt"]) if fresh else None
+                if s and s.get("have"):
+                    break
+                if s and s.get("err"):
+                    raise RuntimeError("home couldn't get it: " + str(s["err"])[:80])
+                if s:
+                    self.progress(j, 0.4 * float(s.get("progress") or 0))
+                if not fresh and (time.time() - t0 > 25 or time.time() - TRAVEL["bad_since"] > 40):   # (40: it was down already)
+                    if j["kind"] == "karaoke":
+                        log("can't reach home: getting", j["title"], "straight from YouTube")
+                        return False
+                    log("can't reach home, and a sing-along needs its words from there:", j["title"])
+                    raise Sorry("Can't reach home for this one right now. Try its karaoke version.")
+                if time.time() - t0 > 900:
+                    raise RuntimeError("home took too long")
+                time.sleep(1)
+                TRAVEL_NOW.set()                               # (while someone waits, ask home every second or so)
+            rel = str(s.get("rel") or "")
+            name = os.path.basename(rel)
+            if not re.match(r".+---[\w-]{6,}\.(mp4|mkv|webm)$", name) or ".." in rel:
+                raise RuntimeError("home sent an odd file name")
+            folder = os.path.join(CFG["songs"], j["kind"])
+            os.makedirs(folder, exist_ok=True)
+            dest, part = os.path.join(folder, name), os.path.join(folder, name + ".part")
+            size, tries = int(s.get("size") or 0), 0
+            while True:                                        # 2. the copy, picked up where it stopped if the link drops
+                done = os.path.getsize(part) if os.path.exists(part) else 0
+                if size and done >= size:
+                    break
+                try:
+                    req = urllib.request.Request(HOME + "/media/" + urllib.parse.quote(rel),
+                                                 headers={"Range": f"bytes={done}-", "User-Agent": "barkaoke-travel"})
+                    with DIRECT.open(req, timeout=30) as r:
+                        more = r.status == 206 and done > 0
+                        if not more:
+                            done = 0
+                        with open(part, "ab" if more else "wb") as f:
+                            while True:
+                                chunk = r.read(256 * 1024)
+                                if not chunk:
+                                    break
+                                f.write(chunk)
+                                done += len(chunk)
+                                self.progress(j, 40 + 60 * done / max(size, done, 1))
+                    if not size:
+                        size = done
+                except Exception as ex:
+                    tries += 1
+                    if tries >= 6:
+                        raise RuntimeError(f"the copy from home kept stopping ({type(ex).__name__})")
+                    time.sleep(2)
+            if os.path.getsize(part) != size:
+                os.remove(part)
+                raise RuntimeError("the copy from home came out the wrong size")
+            os.replace(part, dest)
+            with LOCK:
+                LIB[j["yt"]] = {"title": j["title"], "channel": j["channel"], "kind": j["kind"], "dur": j["dur"],
+                                "file": dest, "added": time.time(), "dl_secs": round(time.time() - t0, 1),
+                                "auto": bool(j.get("low")), "from_home": True}
+                save_lib()
+            log("got", j["title"], f"from home ({size / 1e6:.0f} MB in {time.time() - t0:.0f} s)")
+            return True
+        finally:
+            TRAVEL["want"].pop(j["yt"], None)
+
     def fetch(self, j):
+        if HOME and self.from_home(j):
+            return
         t_dl = time.time()
         folder = os.path.join(CFG["songs"], j["kind"])
         os.makedirs(folder, exist_ok=True)
@@ -886,7 +994,8 @@ def do_switch(e):
         return False
     if not have(alt):
         e["switch_to"] = alt
-        DL.want(alt, LIB.get(alt, {}).get("title", e["song"]), e["alt_kind"])
+        meta = e.get("alt_meta") or (LIB.get(alt, {}).get("title", e["song"]), "", 0)
+        DL.want(alt, meta[0], e["alt_kind"], meta[1], meta[2])
         return True
     at = player_pos() if STATE["now"] is e else 0.0
     old_yt, old_kind = e["yt"], e["kind"]
@@ -1100,6 +1209,250 @@ def control(what, val=None):
                     DL.want(e["yt"], e["title"], e["kind"])
 
 
+# ---------------- a travelling player ----------------
+# A second, small PC (the old karaoke PC) that goes to a friend's house while this one stays home. Andrew, Dec 13,
+# 2026: "pulls songs from karaoke pc". It has a file travel.json in C:\ProgramData\karaoke that names the PC at
+# home:  {"home": "http://karaoke:5555"}  (reached over Tailscale, a private link between Andrew's own devices;
+# nothing is opened on the router). TRAVEL.md has the whole picture.
+#
+# The traveller never analyzes a song. Every few seconds it tells home what is in ITS line. Home fetches what it
+# doesn't have and gets the words ready exactly as it would for a guest at home; the traveller copies the finished
+# video over, keeps it, and plays it on the same TV screen. Words are asked from home and kept beside the songs,
+# so a song sung once still has its words when home can't be reached.
+#   at home (always there, does nothing until a traveller calls):  remote_line, remote_files, /api/remote/...
+#   on the traveller (only when "home" is set):  travel_loop, Downloader.from_home, travel_search, travel_words
+#       and a small server on the word finder's port, because the TV screen and the phone pages ask that port
+REMOTE = {"songs": {}, "seen": 0.0, "who": ""}                # at home: what a traveller has in its line
+
+
+def remote_line(j, ip=""):
+    """At home: a travelling player says what is in its line. What it doesn't find here is fetched like a guest's
+    own pick (ahead of background downloads). The answer says, for each song, whether the video is here yet and
+    how its words are doing. The songs never go into THIS PC's line or onto its TV."""
+    now, keep = time.time(), {}
+    for x in (j.get("songs") if isinstance(j.get("songs"), list) else [])[:40]:
+        yt = str((x or {}).get("yt") or "")
+        if re.match(r"^[\w-]{6,20}$", yt):
+            keep[yt] = {"title": str(x.get("title") or yt)[:200], "kind": "video" if x.get("kind") == "video" else "karaoke",
+                        "channel": str(x.get("channel") or "")[:100], "dur": int(x.get("dur") or 0)}
+    with LOCK:
+        if not REMOTE["songs"] and keep:
+            log("a travelling player is asking for songs:", str(j.get("who") or ip)[:40])
+        REMOTE.update(songs=keep, seen=now, who=str(j.get("who") or ip)[:40])
+    st, out = WF["st"] or {}, {}
+    for yt, x in keep.items():
+        h = have(yt)
+        if h:
+            base = os.path.basename(h["file"])
+            out[yt] = {"have": True, "rel": os.path.relpath(h["file"], CFG["songs"]).replace("\\", "/"),
+                       "size": os.path.getsize(h["file"]), "words": (st.get("files") or {}).get(base) or "",
+                       "fixable": yt in (st.get("fixable") or ()), "ok": WORDS_OK["ok"].get(yt)}
+            continue
+        failed = now - DL_FAILED.get(yt, 0) < 600              # it just failed here: say so, don't hammer YouTube
+        if not failed:
+            DL.want(yt, x["title"], x["kind"], x["channel"], x["dur"])
+        job = next((b for b in list(DL.jobs) if b["yt"] == yt), None)
+        out[yt] = {"have": False, "progress": round(job["progress"]) if job else 0,
+                   "err": "couldn't get this one from YouTube" if failed else ""}
+    return {"songs": out, "wf_up": now - WF["at"] < 15, "version": pc_version(),
+            "wf": {k: st.get(k) for k in ("avg", "avg_video", "avg_karaoke", "voice_secs", "busy_for")}}
+
+
+def remote_files():
+    """At home, for the word finder: the files a traveller has in its line right now. Their words are as urgent as
+    those of a song in this PC's own line."""
+    with LOCK:
+        if time.time() - REMOTE["seen"] > 30:                 # it stopped calling: nothing of its is urgent any more
+            return []
+        return [h["file"] for h in (have(yt) for yt in REMOTE["songs"]) if h]
+
+
+TRAVEL = {"at": 0.0, "ok": False, "songs": {}, "wf": {}, "want": {}, "err": "", "home_version": "",
+          "words": {}, "ready": (0.0, None), "okmap": (0.0, {}), "bad_since": time.time()}   # bad_since: home quiet since then
+TRAVEL_NOW = threading.Event()                                # a guest just picked something: tell home now, not in 4 s
+
+
+def home_call(path, body=None, timeout=8):
+    req = urllib.request.Request(HOME + path, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"content-type": "application/json", "User-Agent": "barkaoke-travel"})
+    with DIRECT.open(req, timeout=timeout) as r:
+        return json.loads(r.read() or b"null")
+
+
+def travel_loop():
+    """Travelling: every few seconds tell home what's in this player's line, and hear how each song is doing."""
+    trimmed = 0.0
+    while True:
+        try:
+            with LOCK:
+                es = ([STATE["now"]] if STATE["now"] else []) + list(STATE["queue"])
+                songs = {e["yt"]: {"yt": e["yt"], "title": e["title"], "kind": e["kind"], "channel": e.get("channel", ""),
+                                   "dur": e.get("dur", 0)} for e in es if e.get("status") != "failed"}
+                songs.update({k: dict(v) for k, v in TRAVEL["want"].items()})
+                now = STATE["now"]
+                if now and now.get("phase") == "play" and now["yt"] in LIB:
+                    LIB[now["yt"]]["played"] = time.time()    # (what was sung longest ago makes room first)
+            r = home_call("/api/remote/line", {"who": CFG.get("name") or socket.gethostname(), "songs": list(songs.values())}) or {}
+            if not TRAVEL["ok"]:
+                log("home is answering:", HOME, "version", r.get("version"))
+            TRAVEL.update(at=time.time(), ok=True, songs=r.get("songs") or {}, wf=r.get("wf") or {}, err="",
+                          home_version=str(r.get("version") or ""), bad_since=time.time() + 1e9)
+        except Exception as ex:
+            if TRAVEL["ok"] or not TRAVEL["err"]:
+                log("home isn't answering:", HOME, repr(ex)[:120])
+            TRAVEL.update(ok=False, err=repr(ex)[:120], bad_since=min(TRAVEL["bad_since"], time.time()))
+        if time.time() - trimmed > 120:
+            trimmed = time.time()
+            try:
+                travel_trim()
+            except Exception as ex:
+                log("making room failed:", repr(ex)[:120])
+        TRAVEL_NOW.wait(4)
+        TRAVEL_NOW.clear()
+
+
+def travel_trim():
+    """Travelling: the songs here are copies (home keeps every original). When the drive runs low, the copies sung
+    longest ago go, never one that is playing or in line."""
+    keep = float(CFG.get("keep_gb", 3))
+    if free_gb() >= keep:
+        return
+    with LOCK:
+        busy = {e["yt"] for e in ([STATE["now"]] if STATE["now"] else []) + STATE["queue"]} | set(TRAVEL["want"])
+        old = sorted((v.get("played") or v.get("added") or 0, k) for k, v in LIB.items() if k not in busy and have(k))
+    dropped = 0
+    for _, yt in old:
+        if free_gb() >= keep + 1:
+            break
+        with LOCK:
+            x = LIB.pop(yt, None)
+        try:
+            os.remove(x["file"])
+            dropped += 1
+        except OSError:
+            pass
+    if dropped:
+        save_lib()
+        log(f"drive low: {dropped} copies sung longest ago dropped from this PC (home still has them), {free_gb():.1f} GB free now")
+
+
+def travel_search(q, kind):
+    """Travelling: a search is home's search (home's library first, then YouTube from home). None = home isn't
+    answering."""
+    try:
+        res = (home_call("/api/search?q=" + urllib.parse.quote(q) + "&kind=" + kind, timeout=90) or {}).get("results") or []
+    except Exception as ex:
+        log("search: home isn't answering:", repr(ex)[:100])
+        return None
+    for r in res:
+        r["home"] = bool(r.get("have"))                       # ready at home: only the copy is left to do
+        r["have"] = bool(have(r.get("yt")))                   # here already: plays at once
+        r["ready_in"] = 0 if r["have"] else int(r.get("ready_in") or 0) + 20
+    return res
+
+
+def travel_cached(key, path, secs):
+    """Travelling: one of home's lists, asked at most every `secs` seconds. The last good one when home is quiet."""
+    at, val = TRAVEL[key]
+    if time.time() - at > secs:
+        try:
+            val = home_call(path, timeout=10)
+        except Exception:
+            pass
+        TRAVEL[key] = (time.time(), val)
+    return val
+
+
+def travel_words(title):
+    """Travelling: a song's words come from home and are kept on this PC beside the songs."""
+    key = hashlib.sha1(title.encode("utf-8")).hexdigest()[:20]
+    m = TRAVEL["words"].get(key)
+    if m and time.time() < m[0]:
+        return m[1]
+    saved_at = os.path.join(CFG["songs"], "words", key + ".json")
+    body = None
+    try:
+        body = home_call("/api/remote/words?title=" + urllib.parse.quote(title), timeout=6)
+    except Exception:
+        pass
+    if isinstance(body, dict) and body.get("status") == "ready" and body.get("lines"):
+        try:
+            os.makedirs(os.path.dirname(saved_at), exist_ok=True)
+            with open(saved_at + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(body, f)
+            os.replace(saved_at + ".tmp", saved_at)
+        except OSError:
+            pass
+        TRAVEL["words"][key] = (time.time() + 300, body)
+        return body
+    try:
+        with open(saved_at, encoding="utf-8") as f:
+            saved = json.load(f)
+    except Exception:
+        saved = None
+    out = saved or (body if isinstance(body, dict) else {"status": "none"})
+    TRAVEL["words"][key] = (time.time() + (60 if saved else 3), out)
+    return out
+
+
+def travel_status():
+    """Travelling: what the word finder's /status would say, for the songs in this line, from what home reports. The
+    player's own waiting rules (hold a song while its words are lined up or fixed) then work unchanged."""
+    files, order, fix = {}, [], []
+    if time.time() - TRAVEL["at"] < 20:
+        with LOCK:
+            es = ([STATE["now"]] if STATE["now"] else []) + list(STATE["queue"])
+        for e in es:
+            x, f = TRAVEL["songs"].get(e["yt"]) or {}, entry_file(e)
+            if f and x.get("words") in ("queued", "working"):
+                files[os.path.basename(f)] = x["words"]
+                if x["words"] == "queued":
+                    order.append(os.path.basename(f))
+            if x.get("fixable"):
+                fix.append(e["yt"])
+    out = {"busy": "working" in files.values(), "files": files, "order": order, "fixable": fix, "travel": True, "home": TRAVEL["ok"]}
+    out.update({k: v for k, v in (TRAVEL["wf"] or {}).items() if v is not None})
+    return out
+
+
+class TravelWords(BaseHTTPRequestHandler):
+    """Travelling: answers on the word finder's port (the real one stays asleep on this PC)."""
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = urllib.parse.parse_qs(u.query)
+        if u.path == "/words":
+            body = travel_words((q.get("title") or [""])[0])
+        elif u.path == "/status":
+            body = travel_status()
+        elif u.path == "/ok":
+            body = travel_cached("okmap", "/api/remote/ok", 120) or {}
+        else:
+            body = {"travel": True}
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.send_header("access-control-allow-origin", "*")     # the TV screen asks from another port
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def travel_words_server():
+    port = int(urllib.parse.urlparse(WF_URL).port or 5556)
+    while True:
+        try:
+            srv = ThreadingHTTPServer(("0.0.0.0", port), TravelWords)
+            log(f"travelling: words come from home ({HOME}); answering on port {port}")
+            srv.serve_forever()
+        except OSError as ex:                                  # the real word finder still has the port: it lets go when
+            log("travelling: the words port is taken, trying again:", ex)   # it sees travel.json (at its next start)
+            time.sleep(15)
+
+
 # ---------------- the ticker is off: this PC stands in for it ----------------
 # The phone app and the guest page live on the ticker. When it's unplugged, karaoke shouldn't stop: this PC runs the
 # same pages itself (ticker.py --standin, port 8080) until the ticker answers again. One address always works:
@@ -1136,6 +1489,8 @@ def is_ticker(ip):
 
 def ticker_answers():
     """True if the real ticker's page answers (any of its known addresses). Remembers the one that did."""
+    if HOME:                                                  # a travelling player always serves its own phone pages: the
+        return False                                          # ticker at home belongs to the PC at home, not to this one
     me = my_ips()
     for h in ticker_hosts():
         try:
@@ -1453,6 +1808,20 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/standin":
             return self.reply(200, {"ticker_up": STANDIN["up"], "ticker": STANDIN["ticker"], "running": standin_running(),
                                     "listening": standin_listening(), "front": FRONT["ok"], "note": STANDIN["note"], "ips": sorted(my_ips())})
+        if u.path == "/api/remote/files":                      # word finder: files a travelling player has in its line
+            return self.reply(200, remote_files())
+        if u.path == "/api/remote/ok":                         # a travelling player: {youtube id: 1 words good / 0 not yet}
+            return self.reply(200, WORDS_OK["ok"])
+        if u.path == "/api/remote/words":                      # a travelling player: a song's words, from this PC's word finder
+            try:
+                with urllib.request.urlopen(WF_URL + "/words?title=" + urllib.parse.quote((q.get("title") or [""])[0]), timeout=8) as r:
+                    return self.reply(200, r.read())
+            except Exception:
+                return self.reply(200, {"status": "none", "why": "the word finder isn't answering"})
+        if u.path == "/api/ready" and HOME:                    # travelling: home's whole library is what guests can pick from
+            got = travel_cached("ready", "/api/ready", 60)
+            if got:
+                return self.reply(200, got)
         if u.path == "/api/ready":                             # every song on the PC, for the guest page's "ready now" marks:
             # {kind: {song name squeezed: [1 words checked / 0 not yet, youtube id, title, seconds, channel]}}: with the
             # id in hand the guest page can put a ready song in line at once, without searching first
@@ -1470,7 +1839,9 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in LIB.items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
             return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
-                                    "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting")})
+                                    "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
+                                    "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"]} if HOME else None,
+                                    "traveller": REMOTE["who"] if time.time() - REMOTE["seen"] < 30 else ""})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
         if u.path == "/api/better":                           # word finder: this one grades poorly, try another upload
@@ -1526,6 +1897,8 @@ class H(BaseHTTPRequestHandler):
                     if j.get("cmd_done") and STATE.get("cmd") and STATE["cmd"]["n"] == j["cmd_done"]:
                         STATE["cmd"] = None
                 return self.reply(200, tv_state())
+            if u.path == "/api/remote/line":                    # a travelling player's line (see remote_line)
+                return self.reply(200, remote_line(j, self.client_address[0]))
             if u.path == "/api/add":
                 e = add(j.get("who"), j.get("yt"), j.get("title") or "", j.get("kind"), j.get("channel", ""), int(j.get("dur") or 0))
                 return self.reply(200, {"ok": True, "entry": public(e)})
@@ -1609,7 +1982,12 @@ def main():
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
     threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()
     threading.Thread(target=keep_tv, daemon=True).start()
-    threading.Thread(target=fill_twins, daemon=True).start()
+    if HOME:                                                   # a travelling player: songs and words come from home
+        log(f"this is a travelling player; home is {HOME}")
+        threading.Thread(target=travel_loop, daemon=True).start()
+        threading.Thread(target=travel_words_server, daemon=True).start()
+    else:
+        threading.Thread(target=fill_twins, daemon=True).start()
     threading.Thread(target=lambda: [(scan_library(), purge_junk(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
     srv.serve_forever()
 
