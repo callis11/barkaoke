@@ -48,6 +48,14 @@
   /* the open mic (nobody in line): the join code sits in the up-next card */
   #nextQr { display:flex; align-items:center; gap:1.2vw; margin-top:.8vw; font-size:1.3vw; font-weight:700; }
   #nextQr[hidden] { display:none; }
+  /* open mic, and a singer's song is still on its way: say who's up and that it switches by itself */
+  .omUp { position:fixed; left:50%; top:10.5vw; transform:translateX(-50%); width:44vw; padding:1.1vw 2vw; border-radius:1.4vw;   /* (between the two cards) */
+    background:linear-gradient(90deg, rgba(255,60,170,.9), rgba(60,200,255,.9)); color:#fff; text-align:center; font-weight:800;
+    box-shadow:0 .6vw 2.4vw rgba(0,0,0,.45); transition:opacity .5s; animation:omPulse 2.4s ease-in-out infinite; }
+  .omUp .a { font-size:1.9vw; line-height:1.2; }
+  .omUp .b { font-size:1.3vw; font-weight:600; opacity:.92; margin-top:.3vw; }
+  .omUp.hidden { opacity:0; animation:none; }
+  @keyframes omPulse { 0%,100% { transform:translateX(-50%) scale(1); } 50% { transform:translateX(-50%) scale(1.03); } }
   #nextQr canvas { width:8.5vw; height:8.5vw; border-radius:.6vw; background:#fff; padding:.3vw; flex:none; }
   /* music videos: the words, sung line bright, next line dim */
   .words { position:fixed; left:50%; bottom:7vw; transform:translateX(-50%); width:80vw; text-align:center; transition:opacity .4s;
@@ -133,6 +141,7 @@
 <div class="words hidden" id="words"><div class="w1" id="w1"><span id="w1s"></span></div><div class="w2" id="w2"></div></div>
 <div class="now faded" id="now"><span class="pill" id="nowKind">KARAOKE</span>
   <div style="min-width:0"><div class="who" id="nowWho"></div><div class="what" id="nowSong"></div></div></div>
+<div class="omUp hidden" id="omUp"></div>
 <div class="next faded" id="next"><h3>UP NEXT</h3><div id="nextList"></div>
   <div id="nextQr" hidden><canvas id="qr2" width="232" height="232"></canvas><span>Scan to pick your song</span></div></div>
 
@@ -212,6 +221,15 @@ function show(st) {
     $("#nextQr").hidden = !openMic;
     $("#next h3").textContent = openMic && !st.next.length ? "YOUR SONG NEXT" : "UP NEXT";
   }
+  // open mic + someone has picked a song that's still downloading: tell the room who's up and that it switches by itself
+  const up = openMic && st.next.length ? st.next[0] : null;
+  if (up) {
+    const how = up.status === "failed" ? "Couldn't get that one. Pick another version"
+      : up.progress ? `Getting it ready (${up.progress}%). It switches over as soon as it's ready`
+      : "Getting it ready. It switches over as soon as it's ready";
+    $("#omUp").innerHTML = `<div class="a">🎤 ${esc(up.who)} is up next: ${esc(tidy(up.song || up.title))}</div><div class="b">${esc(how)}</div>`;
+  }
+  $("#omUp").classList.toggle("hidden", !up);
   // the name card shows for the first 12 s of a song and the last 20 s; the up-next card stays up while there's a line
   const t = v.currentTime || 0, d = v.duration || 0;
   const nameUp = playing && (t < 12 || (d && d - t < 20) || v.paused);
