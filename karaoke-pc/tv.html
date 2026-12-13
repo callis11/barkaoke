@@ -77,6 +77,31 @@
   .tvalert .a2 { font-size:2.2vw; font-weight:700; margin-top:.8vw; opacity:.92; }
   .tvnext { position:fixed; left:0; right:0; bottom:3vw; text-align:center; font-size:2vw; font-weight:700; color:var(--ink); transition:opacity .6s; }
   .tvnext small { color:var(--dim); font-weight:600; }
+  /* trivia on this TV: when the PC runs the phone pages itself (no ticker) and a game is on, between songs */
+  #trivia { justify-content:flex-start; padding:4vw 5vw 3vw; }
+  #trivia .kicker { font-size:1.8vw; }
+  #trivia .big { font-size:7vw; }
+  .tq { font-size:3.7vw; font-weight:800; line-height:1.15; max-width:88vw; margin:2.2vw 0 2.4vw; min-height:8.6vw; display:flex; align-items:center; justify-content:center; }
+  .tq.long { font-size:2.9vw; }
+  .tch { display:grid; grid-template-columns:1fr 1fr; gap:1.4vw; width:88vw; }
+  .tc { display:flex; align-items:center; gap:1.4vw; padding:1.3vw 1.6vw; border-radius:1.4vw; background:var(--glass); border:1px solid var(--line);
+        border-left:.7vw solid var(--c); font-size:2.5vw; font-weight:700; text-align:left; transition:opacity .4s, background .4s; }
+  .tc b { flex:none; width:3.6vw; height:3.6vw; border-radius:50%; display:grid; place-items:center; background:var(--c); color:#0b0c12; font-size:2.2vw; font-weight:900; }
+  .tc.dim { opacity:.28; }
+  .tc.right { background:var(--c); color:#0b0c12; border-color:transparent; }
+  .tc.right b { background:#0b0c12; color:var(--c); }
+  .tfoot { margin-top:2.2vw; width:88vw; display:flex; align-items:center; gap:2vw; font-size:1.9vw; color:var(--dim); font-weight:600; }
+  .tbar { flex:1; height:1.1vw; border-radius:1vw; background:rgba(255,255,255,.1); overflow:hidden; }
+  .tbar i { display:block; height:100%; width:100%; background:linear-gradient(90deg, var(--pink), var(--cyan)); transition:width .5s linear; }
+  .tleft { font-size:3vw; font-weight:800; color:var(--ink); min-width:5vw; text-align:right; }
+  .tboard { margin-top:2vw; width:56vw; text-align:left; }
+  .tboard .row { padding:.7vw 0; align-items:center; }
+  .tboard .row .n { font-size:2vw; width:3vw; } .tboard .row .nm { font-size:2.4vw; } .tboard .row .sc { margin-left:auto; font-size:2.4vw; font-weight:800; color:var(--cyan); }
+  .tboard .row .sg { font-size:1.5vw; }
+  .tboard.small { width:40vw; margin-top:1.4vw; } .tboard.small .row .nm, .tboard.small .row .sc { font-size:1.8vw; } .tboard.small .row .n { font-size:1.5vw; }
+  .tnames { margin-top:2vw; max-width:80vw; display:flex; flex-wrap:wrap; gap:.8vw; justify-content:center; }
+  .tnames span { padding:.5vw 1.2vw; border-radius:2vw; background:var(--glass); border:1px solid var(--line); font-size:1.8vw; font-weight:700; }
+  #tqr { width:13vw; height:13vw; background:#fff; border-radius:1vw; padding:.8vw; image-rendering:pixelated; }
 </style>
 </head>
 <body>
@@ -97,6 +122,8 @@
   <div class="ring" id="inRing" style="--p:100"><span id="inLeft"></span></div>
   <div id="inWait" style="margin-top:1.6vw;font-size:1.5vw;color:var(--dim)"></div>
 </div>
+
+<div class="screen hidden" id="trivia"></div>
 
 <div class="words hidden" id="words"><div class="w1" id="w1"><span id="w1s"></span></div><div class="w2" id="w2"></div></div>
 <div class="now faded" id="now"><span class="pill" id="nowKind">KARAOKE</span>
@@ -286,6 +313,70 @@ async function tick() {
   } catch (e) {}
 }
 setInterval(tick, 500); tick();
+
+// ---- trivia on this TV ----
+// When there is no ticker (the PC taken to a friend's house, or the ticker unplugged) the PC runs the phone pages itself,
+// and the trivia game that used to show on the ticker's LEDs shows here: the join screen, each question with its four
+// answers and the clock, the right answer, the scores. Only between songs: a song always has the TV.
+let TG = {state: "off"}, tgKey = "", tgFinal = 0;
+const TCOL = ["#ff4646", "#3c8cff", "#ffbe00", "#00dc6e"];           // A red, B blue, C gold, D green: the same as on the phones
+function triviaBoard(v, n, small) {
+  const teams = v.teams_n && (v.teams || []).length;
+  const rows = teams ? v.teams.map((t, i) => `<div class="row"><span class="n">${i + 1}</span><span class="nm" style="color:${esc(t.color)}">${esc(t.name)}</span>
+      <span class="sg">${t.n} playing · best: ${esc(t.mvp)}</span><span class="sc">${t.score}</span></div>`)
+    : (v.board || []).slice(0, n).map((r, i) => `<div class="row"><span class="n">${i + 1}</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.score}</span></div>`);
+  return rows.length ? `<div class="tboard${small ? " small" : ""}">${rows.join("")}</div>` : "";
+}
+function triviaDraw() {
+  const v = TG, el = $("#trivia");
+  tgFinal = v.state === "final" ? (tgFinal || Date.now()) : 0;
+  // the final scores stay up for a minute, then the "grab the mic" screen is back (the host may never tap End)
+  const on = v.state && v.state !== "off" && phaseNow === "idle" && !(tgFinal && Date.now() - tgFinal > 60000);
+  el.classList.toggle("hidden", !on);
+  if (!on) { tgKey = ""; return; }
+  const left = Math.max(0, Math.ceil(v.left || 0));
+  const key = [v.state, v.n, v.set, v.answered, v.players, (v.names || []).length, v.state === "question" ? "" : left, v.right, JSON.stringify(v.board || []).length].join("|");
+  if (key === tgKey) {                                           // same screen: only the clock moves
+    const bar = el.querySelector(".tbar i"), tl = el.querySelector(".tleft");
+    if (bar && v.secs) bar.style.width = Math.max(0, Math.min(100, 100 * (v.left || 0) / v.secs)) + "%";
+    if (tl) tl.textContent = left;
+    return;
+  }
+  tgKey = key;
+  const sets = v.sets_total > 1 ? `Round ${v.set} of ${v.sets_total} · ` : "";
+  let h = "";
+  if (v.state === "lobby") {
+    h = `<div class="kicker">Trivia</div><div class="big">Join the game</div>
+      <div class="join"><img id="tqr" alt=""><div class="hint" style="margin:0;text-align:left">Scan the code,<br>then tap <b>🧠 Trivia</b></div></div>
+      <div class="hint" style="margin-top:2vw">${v.players ? `<b>${v.players}</b> playing` : "Waiting for the first player"}</div>
+      <div class="tnames">${(v.names || []).slice(0, 24).map(n => `<span>${esc(n)}</span>`).join("")}</div>`;
+  } else if (v.state === "go") {
+    h = `<div class="kicker">${sets}${v.total} questions</div><div class="big" style="margin-top:9vw">Get ready…</div>
+      <div class="tfoot" style="justify-content:center"><span class="tleft" style="text-align:center">${left}</span></div>`;
+  } else if (v.state === "question" || v.state === "reveal") {
+    const shown = v.state === "reveal";
+    h = `<div class="kicker">${sets}Question ${v.n} of ${v.total}${v.cat ? " · " + esc(v.cat) : ""}</div>
+      <div class="tq${String(v.q || "").length > 90 ? " long" : ""}">${esc(v.q)}</div>
+      <div class="tch">${(v.choices || []).map((c, i) => `<div class="tc${shown ? (i === v.right ? " right" : " dim") : ""}" style="--c:${TCOL[i % 4]}"><b>${"ABCD"[i] || ""}</b><span>${esc(c)}</span></div>`).join("")}</div>
+      ${shown ? `<div class="tfoot" style="justify-content:center"><span>${v.got === 1 ? "1 player got it" : (v.got || 0) + " players got it"}</span></div>${triviaBoard(v, 4, true)}`
+              : `<div class="tfoot"><div class="tbar"><i style="width:${Math.max(0, Math.min(100, 100 * (v.left || 0) / (v.secs || 20)))}%"></i></div><span class="tleft">${left}</span><span>${v.answered || 0} of ${v.players || 0} answered</span></div>`}`;
+  } else if (v.state === "break") {
+    h = `<div class="kicker">Round ${v.done_set} of ${v.sets_total} done</div><div class="big">Scores</div>${triviaBoard(v, 6)}
+      <div class="hint">Next round in <b class="tleft" style="font-size:inherit">${left}</b> s</div>`;
+  } else {                                                       // final
+    const teams = v.teams_n && (v.teams || []).length, top = teams ? v.teams[0] : (v.board || [])[0];
+    h = `<div class="kicker">Final scores</div><div class="big">${top ? esc(top.name) + " wins!" : "Game over"}</div>${triviaBoard(v, 8)}`;
+  }
+  el.innerHTML = h;
+  const q = el.querySelector("#tqr");
+  if (q) { try { q.src = $("#qr").toDataURL(); } catch (e) {} }  // the same code as the "grab the mic" screen
+}
+async function triviaTick() {
+  try { TG = await (await fetch("/api/game")).json(); } catch (e) { TG = {state: "off"}; }
+  triviaDraw();
+  setTimeout(triviaTick, TG.state && TG.state !== "off" ? 500 : 3000);   // nothing on: a look every few seconds is plenty
+}
+triviaTick();
 
 // ---- my teams on this TV: live score strip, big alerts, next game (reads the ticker; the Pi decides if it's on) ----
 const PI = new URLSearchParams(location.search).get("pi") || "ticker.local";

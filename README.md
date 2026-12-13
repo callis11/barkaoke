@@ -35,6 +35,8 @@ A fresh install has not been tried since. Expect to fix things.
 - The host's remote is the same address without `/play`: `http://karaoke.local/` or the PC's address.
 - With no ticker on the network, the PC serves both pages itself. It takes about 45 seconds after starting to
   decide there is no ticker.
+- With no ticker, trivia runs here too: start a game from the Trivia card in the remote, guests tap Trivia on
+  their phones, and the questions and scores show on the TV between songs.
 - To see whether the PC can run alone, open `http://localhost:5555/api/standin?test=1` on it: `ok` should be true.
 - Away from home: join the Wi-Fi on the PC, wait a minute, scan the TV's code.
 

@@ -1568,6 +1568,19 @@ def standin_listening():
         return False
 
 
+def game_view():
+    """The trivia game, for the TV screen (/api/game). The game lives in the phone pages' program (ticker.py), which
+    this PC runs itself when there is no ticker: then this TV is where the questions and scores show. With a ticker
+    on, the game is on the ticker and this says "off"."""
+    if not standin_running():
+        return {"state": "off"}
+    try:
+        with DIRECT.open(f"http://127.0.0.1:{STANDIN_PORT}/api/game", timeout=2) as r:
+            return json.loads(r.read() or b"{}")
+    except Exception:
+        return {"state": "off"}
+
+
 def updates_view():
     """What the last updates did on this PC, for someone who can't open a PowerShell window on it: /api/updates.
     Which place sync.ps1 checks (the move from bar-ticker to barkaoke, Dec 12, 2026), whether the old address is
@@ -1801,6 +1814,8 @@ class H(BaseHTTPRequestHandler):
             return front_door(self, "/" if u.path == "/app" else "/play")
         if u.path == "/api/qr":
             return self.reply(200, guest_qr())
+        if u.path == "/api/game":                              # the trivia game this PC's own phone pages are running
+            return self.reply(200, game_view())
         if u.path == "/api/updates":                           # what the last updates did (see updates_view)
             return self.reply(200, updates_view())
         if u.path == "/api/standin" and q.get("test"):         # can this PC run without the ticker? (takes up to 25 s)

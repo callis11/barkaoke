@@ -26,6 +26,9 @@ this whole system until Dec 10. The Pi is kept as a spare.
 - Searching is home's search: home's whole library first, then YouTube from home.
 - A travelling player always serves its own phone pages (the "stand-in"), also at home: the ticker at home belongs
   to the PC at home.
+- Trivia works too (PC version 107): the host starts a game from the Trivia card in the app, guests tap 🧠 Trivia
+  on the page they picked songs on, and the questions and scores show on the TV between songs. "Name that tune"
+  is left out: it plays through Spotify on the ticker.
 - When the drive runs low (under 3 GB free, `"keep_gb"` in travel.json), the copies sung longest ago are dropped,
   never one playing or in line. Home keeps every original.
 
