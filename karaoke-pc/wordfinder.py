@@ -2598,8 +2598,12 @@ def fixable():
 
 
 def queued_now():
+    """Is a new song waiting for its first words that the timing work should stop for? A sing-along, or any song
+    someone has picked. NOT a karaoke version nobody has picked: it plays with its own words either way, and a
+    batch brings in hundreds (Dec 12: with 164 of them waiting, no sing-along was voice-timed for ten hours)."""
     with LOCK:
-        return any(st == "queued" for st in STATE["files"].values())
+        line = STATE.get("line") or ()
+        return any(st == "queued" and (b in line or is_video(STATE["paths"].get(b) or b)) for b, st in STATE["files"].items())
 
 
 def voice_one():
@@ -4075,12 +4079,19 @@ def worker():
                 del VA_FIRST[:1]                              # nothing it could do for the first one: move on
                 continue
             # a song is playing and there was nothing to start: carry on with the usual work below
+        # WHICH SONG NEXT. Sing-alongs first: the TV draws OUR words over a music video, so that is where the work pays;
+        # a karaoke version plays with its own words whether we have read it or not (Andrew, Dec 12: "music videos is what
+        # we focus on"). Before this, new files were taken in arrival order, and while a batch's karaoke versions waited
+        # for their first read (164 of them at 9 pm Dec 12) no sing-along got its voice timing: fast timing stood at
+        # 373 done / 112 left from 11 am to 9 pm (see queued_now). A song someone has picked still goes before everything.
         with LOCK:
             todo = [b for b, s in STATE["files"].items() if s == "queued"]
             if todo:
-                job = STATE["paths"].get(todo[0])
-                STATE["files"][todo[0]] = "working" if job else "missing"
-                STATE["busy"], STATE["busy_at"] = todo[0], time.time()
+                vids = [b for b in todo if is_video(STATE["paths"].get(b) or b)]
+                nxt = todo[0] if todo[0] in STATE.get("line", set()) else (vids or todo)[0]
+                job = STATE["paths"].get(nxt)
+                STATE["files"][nxt] = "working" if job else "missing"
+                STATE["busy"], STATE["busy_at"] = nxt, time.time()
         if not job:
             if VA_FIRST and idle():                           # asked for by hand, or picked by a singer: before the fill and the review
                 try:
