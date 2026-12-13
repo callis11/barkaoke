@@ -757,6 +757,9 @@ class Downloader:
         hits = [f for f in os.listdir(folder) if f.endswith(f"---{j['yt']}.mp4")]
         if not hits:
             raise RuntimeError("no mp4 came out")
+        if silent(os.path.join(folder, hits[0])):            # an upload YouTube muted: useless, get another
+            self.no_sound(j, os.path.join(folder, hits[0]))
+            return
         with LOCK:
             LIB[j["yt"]] = {"title": j["title"], "channel": j["channel"], "kind": j["kind"], "dur": j["dur"],
                             "file": os.path.join(folder, hits[0]), "added": time.time(),
@@ -764,6 +767,31 @@ class Downloader:
                             "auto": bool(j.get("low"))}                   # fetched ahead of time (not a guest's own pick)
             save_lib()
         log("got", j["title"])
+
+    def no_sound(self, j, f):
+        """The upload that just came down has no sound (YouTube mutes some uploads for copyright; Dec 13: "Zach Bryan -
+        I Remember Everything ... Official Audio" played in silence). Never use it again; a song someone picked gets the
+        next best upload in its place, a song fetched ahead of time is fetched again by the next batch."""
+        log("no sound in this upload, getting another:", j["title"])
+        with LOCK:
+            no_sound_mark(j["yt"])
+            mine = [e for e in ([STATE["now"]] if STATE.get("now") else []) + STATE["queue"] if e.get("yt") == j["yt"]]
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+        if not mine:
+            return
+        song = song_name(j["title"])
+        alt = next((r for r in search(song, j["kind"]) if r["yt"] != j["yt"] and not r.get("other")), None) if song else None
+        for e in mine:
+            if alt:
+                try:
+                    swap(e["id"], alt["yt"], alt["title"], alt.get("channel", ""), int(alt.get("dur") or 0))
+                    continue
+                except Exception as ex:
+                    log("no sound: couldn't swap:", ex)
+            e["status"], e["err"] = "failed", "This upload has no sound. Try another version."
 
     def done_one(self, yt):
         with LOCK:
@@ -1115,6 +1143,72 @@ def get_queue():
 # The automatic pick is right most of the time. When it isn't, the owner taps "wrong version" in the app, gets the other
 # uploads of that song, and taps the right one. That one takes the song's place in line and is remembered ("_chosen":
 # first in every later search); the one it replaces is never offered again ("_wrong", and "_retired" so nothing fetches it).
+def silent(path):
+    """Is this song file's sound silence (or is there no sound at all)? ffmpeg's loudness meter over the first four
+    minutes, sound only: a few seconds. Can't tell (ffmpeg missing, an error): False, so nothing is thrown away."""
+    try:
+        r = subprocess.run([FFMPEG, "-hide_banner", "-nostats", "-t", "240", "-i", path, "-vn", "-af", "volumedetect",
+                            "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=180, creationflags=HIDE)
+    except Exception:
+        return False
+    err = r.stderr or ""
+    if "Duration:" not in err:
+        return False                                          # ffmpeg couldn't read it at all: not our call
+    if not re.search(r"Stream #\S+.*Audio:", err):
+        return True                                           # no sound track
+    m = re.search(r"max_volume:\s*(-inf|-?[\d.]+) dB", err)
+    return bool(m) and (m.group(1) == "-inf" or float(m.group(1)) <= -70)
+
+
+def no_sound_mark(yt):
+    """Never offer, fetch or pick this upload again. (Call with LOCK held.)"""
+    for key in ("_wrong", "_retired", "_no_sound"):
+        lst = TRIES.get(key, [])
+        if yt not in lst:
+            TRIES[key] = lst + [yt]
+    TRIES["_chosen"] = [y for y in TRIES.get("_chosen", []) if y != yt]
+    save_tries()
+
+
+SOUND_LATER = set()
+
+
+def sound_check_loop():
+    """Go through the songs already on the PC once, one every few seconds while nobody's singing, and take out any
+    that have no sound. Each one checked is remembered (`_sound_ok`)."""
+    time.sleep(240)
+    while True:
+        try:
+            with LOCK:
+                busy = bool(STATE.get("now") or STATE.get("queue"))
+                ok = set(TRIES.get("_sound_ok", []))
+                todo = [(y, v) for y, v in LIB.items() if y not in ok and y not in SOUND_LATER and v.get("file") and os.path.exists(v["file"])]
+            if busy or not todo:
+                time.sleep(60 if busy else 900)
+                continue
+            y, v = todo[0]
+            if silent(v["file"]):
+                log("no sound in this upload, taking it out:", v.get("title"))
+                with LOCK:
+                    no_sound_mark(y)
+                try:
+                    moved = retire(v["file"])
+                except OSError:
+                    moved = False
+                if not moved:                                     # (in use right now: it is marked, so nothing offers it;
+                    SOUND_LATER.add(y)                            #  it is moved at the next start of the player)
+                    log("no sound: couldn't move it yet:", v.get("title"))
+            else:
+                with LOCK:
+                    TRIES["_sound_ok"] = TRIES.get("_sound_ok", []) + [y]
+                    save_tries()
+            time.sleep(3)
+        except Exception as ex:
+            log("sound check:", repr(ex)[:160])
+            time.sleep(60)
+
+
 def save_tries():
     try:
         with open(TRIES_FILE, "w", encoding="utf-8") as f:
@@ -1990,6 +2084,7 @@ class Server(ThreadingHTTPServer):
 
 def main():
     threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=sound_check_loop, daemon=True).start()
     threading.Thread(target=word_finder_loop, daemon=True).start()
     threading.Thread(target=standin_loop, daemon=True).start()
     threading.Thread(target=front_loop, daemon=True).start()
