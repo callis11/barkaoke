@@ -1047,6 +1047,9 @@ def do_switch(e):
 OPEN_MIC = "Open mic"
 
 
+LYRIC_VID = re.compile(r"\blyrics?\b|\blyric video\b", re.I)
+
+
 def open_mic_pick():
     """A sing-along for the open mic: on the PC, its words checked, not one of the last 60 played, never a version the
     owner turned down. None if there's nothing like that. (Call with LOCK held.)"""
@@ -1054,6 +1057,8 @@ def open_mic_pick():
     recent = set(STATE["open_mic_recent"]) | {e.get("yt") for e in STATE["history"][:20]}
     pool = [y for y, v in LIB.items() if v.get("kind") == "video" and WORDS_OK["ok"].get(y) == 1 and y not in bad
             and y not in recent and v.get("file") and os.path.exists(v["file"])]
+    # music videos first: a lyric video has its own words printed on it (Andrew, Dec 13: "I'm a Song" had them)
+    pool = [y for y in pool if not LYRIC_VID.search(LIB[y].get("title") or "")] or pool
     if not pool:
         return None
     y = random.choice(pool)

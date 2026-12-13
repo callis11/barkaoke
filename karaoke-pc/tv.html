@@ -266,7 +266,8 @@ function play(st) {
 // music videos have no words on them: get the PC's lined-up words and show them over the video
 let W = {key: null, lines: [], tries: 0};
 async function wordsFor(st) {
-  const key = st.now && st.now.kind === "video" ? st.now.title : null;
+  // a lyric video already has the words on it: ours on top would just double them up, so leave it clean
+  const key = st.now && st.now.kind === "video" && !/\blyrics?\b|\blyric video\b/i.test(st.now.title || "") ? st.now.title : null;
   if (key !== W.key) { W = {key, lines: [], tries: 0, next: 0}; }
   if (!key || W.lines.length || Date.now() < W.next || W.tries > 60) return;
   W.tries++; W.next = Date.now() + 4000;
