@@ -45,6 +45,10 @@
   .list { margin-top:3vw; width:52vw; text-align:left; }
   .list .row .nm { font-size:1.9vw; } .list .row .sg { font-size:1.5vw; } .list .row .n { font-size:1.8vw; width:2.4vw; } .list .row .st { font-size:1.2vw; }
   .faded { opacity:0; }
+  /* the open mic (nobody in line): the join code sits in the up-next card */
+  #nextQr { display:flex; align-items:center; gap:1.2vw; margin-top:.8vw; font-size:1.3vw; font-weight:700; }
+  #nextQr[hidden] { display:none; }
+  #nextQr canvas { width:8.5vw; height:8.5vw; border-radius:.6vw; background:#fff; padding:.3vw; flex:none; }
   /* music videos: the words, sung line bright, next line dim */
   .words { position:fixed; left:50%; bottom:7vw; transform:translateX(-50%); width:80vw; text-align:center; transition:opacity .4s;
     text-shadow:0 .25vw 1.2vw rgba(0,0,0,.9), 0 0 .3vw #000; }
@@ -129,7 +133,8 @@
 <div class="words hidden" id="words"><div class="w1" id="w1"><span id="w1s"></span></div><div class="w2" id="w2"></div></div>
 <div class="now faded" id="now"><span class="pill" id="nowKind">KARAOKE</span>
   <div style="min-width:0"><div class="who" id="nowWho"></div><div class="what" id="nowSong"></div></div></div>
-<div class="next faded" id="next"><h3>UP NEXT</h3><div id="nextList"></div></div>
+<div class="next faded" id="next"><h3>UP NEXT</h3><div id="nextList"></div>
+  <div id="nextQr" hidden><canvas id="qr2" width="232" height="232"></canvas><span>Scan to pick your song</span></div></div>
 
 <div class="tvstrip hidden" id="tvStrip"></div>
 <div class="scores hidden" id="scores"><div class="run" id="scoresRun"></div></div>
@@ -196,18 +201,22 @@ function show(st) {
     }
   }
   const playing = phase === "play" && st.now;
+  const openMic = !!(playing && st.now.open_mic);       // nobody in line: a sing-along anyone can grab a mic for
   if (playing) {
-    $("#nowWho").textContent = st.now.who;
+    $("#nowWho").textContent = openMic ? "Grab a mic and sing along" : st.now.who;
     $("#nowSong").textContent = tidy(st.now.song || st.now.title);
-    $("#nowKind").textContent = st.now.kind === "video" ? "SING ALONG" : "KARAOKE";
+    $("#nowKind").textContent = openMic ? "OPEN MIC" : st.now.kind === "video" ? "SING ALONG" : "KARAOKE";
     $("#nowKind").classList.toggle("video", st.now.kind === "video");
-    $("#nextList").innerHTML = st.next.length ? rows(st.next, 3) : '<div class="row"><span class="sg">Nobody yet. Scan the code to pick a song</span></div>';
+    $("#nextList").innerHTML = st.next.length ? rows(st.next, 3) : openMic ? "" : '<div class="row"><span class="sg">Nobody yet. Scan the code to pick a song</span></div>';
+    if (openMic && $("#nextQr").hidden) { const c2 = $("#qr2").getContext("2d"); c2.drawImage($("#qr"), 0, 0, 232, 232); }
+    $("#nextQr").hidden = !openMic;
+    $("#next h3").textContent = openMic && !st.next.length ? "YOUR SONG NEXT" : "UP NEXT";
   }
   // the name card shows for the first 12 s of a song and the last 20 s; the up-next card stays up while there's a line
   const t = v.currentTime || 0, d = v.duration || 0;
   const nameUp = playing && (t < 12 || (d && d - t < 20) || v.paused);
   $("#now").classList.toggle("faded", !nameUp);
-  $("#next").classList.toggle("faded", !(playing && (st.next.length || nameUp)));
+  $("#next").classList.toggle("faded", !(playing && (st.next.length || nameUp || openMic)));   // (open mic: the join code stays up)
 }
 
 function play(st) {

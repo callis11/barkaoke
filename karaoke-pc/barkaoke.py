@@ -13,6 +13,7 @@
 Runs on the karaoke PC: python barkaoke.py   (settings in barkaoke.json next to it: port, songs folder, tools)
 """
 import json
+import random
 import hashlib
 import os
 import re
@@ -40,6 +41,8 @@ CFG = {
     "fix_wait": 420,                                           # ...but it's held this long at most
     "words_wait": 120,                                         # up to this long on the "up next" card while the words get lined up                                           # the "up next" card between songs
     "height": 720,                                             # video size to download (the PC plays 720p smoothly)
+    "open_mic": True,                                          # nobody in line: play sing-alongs, words on, anyone can grab a mic
+    "open_mic_after": 45,                                      # ...this many seconds after the last singer's song ends
 }
 try:
     with open(os.path.join(HERE, "barkaoke.json"), encoding="utf-8") as f:
@@ -379,7 +382,8 @@ def search(q, kind):
 
 # ---------------- the line ----------------
 STATE = {"queue": [], "now": None, "volume": 0.8, "seq": 0, "cmd": None,      # now: entry being played (or in its intro)
-         "player": {"pos": 0.0, "paused": False, "at": 0.0, "id": None, "dur": 0.0}, "history": []}
+         "player": {"pos": 0.0, "paused": False, "at": 0.0, "id": None, "dur": 0.0}, "history": [],
+         "quiet_since": time.time(), "open_mic_gap": 0.0, "open_mic_recent": []}
 
 
 def new_entry(who, yt, title, kind, channel="", dur=0):
@@ -426,6 +430,7 @@ def public(e, tl=None):
     x = have(e["yt"]) or {}
     r_, w_, s_ = (tl or {}).get(e["id"], (None, None, None))
     return {"id": e["id"], "who": e["who"], "title": e["title"], "song": e["song"], "kind": e["kind"], "yt": e["yt"],
+            "open_mic": bool(e.get("open_mic")),
             "status": e["status"], "progress": round(e.get("progress", 0)), "err": e.get("err", ""),
             "dur": x.get("dur") or e.get("dur") or 0, "alt_ready": bool(e.get("alt") and have(e["alt"])),
             "switching": bool(e.get("switch_to")), "file": x.get("file", ""),
@@ -1003,8 +1008,11 @@ def player_pos():
 def advance():
     """Pick the next song: the first one in line that's ready (a song still downloading waits its turn)."""
     with LOCK:
-        if STATE["now"]:
+        was = STATE["now"]
+        if was and not was.get("open_mic"):
             STATE["history"] = ([STATE["now"]] + STATE["history"])[:30]
+        STATE["quiet_since"] = time.time()                     # (the open mic waits from here: see open_mic_next)
+        STATE["open_mic_gap"] = 4.0 if was and was.get("open_mic") else float(CFG.get("open_mic_after", 45))
         ready = [e for e in STATE["queue"] if e["status"] == "ready"]
         nxt = next((e for e in ready if not needs_fix(e)), None) or (ready[0] if ready else None)   # songs being fixed let the others go first
         if nxt:
@@ -1036,8 +1044,29 @@ def do_switch(e):
     return True
 
 
+OPEN_MIC = "Open mic"
+
+
+def open_mic_pick():
+    """A sing-along for the open mic: on the PC, its words checked, not one of the last 60 played, never a version the
+    owner turned down. None if there's nothing like that. (Call with LOCK held.)"""
+    bad = set(TRIES.get("_wrong", [])) | set(TRIES.get("_no_sound", []))
+    recent = set(STATE["open_mic_recent"]) | {e.get("yt") for e in STATE["history"][:20]}
+    pool = [y for y, v in LIB.items() if v.get("kind") == "video" and WORDS_OK["ok"].get(y) == 1 and y not in bad
+            and y not in recent and v.get("file") and os.path.exists(v["file"])]
+    if not pool:
+        return None
+    y = random.choice(pool)
+    STATE["open_mic_recent"] = (STATE["open_mic_recent"] + [y])[-60:]
+    e = new_entry(OPEN_MIC, y, LIB[y].get("title") or y, "video", LIB[y].get("channel", ""), LIB[y].get("dur", 0))
+    e.update(open_mic=True, phase="play", phase_at=time.time(), seek=0.0)
+    return e
+
+
 def watchdog():
-    """Starts the next song when nothing's on; moves past the 'up next' card; skips a song that won't play."""
+    """Starts the next song when nothing's on; moves past the 'up next' card; skips a song that won't play.
+    Nobody in line for a while: the open mic (sing-alongs with their words, anyone can grab a mic); a singer's song
+    that's ready ends it at once."""
     while True:
         time.sleep(0.5)
         try:
@@ -1046,6 +1075,22 @@ def watchdog():
                 if now is None:
                     if any(e["status"] == "ready" for e in STATE["queue"]):
                         advance()
+                    elif (CFG.get("open_mic", True) and time.time() - STATE["quiet_since"] >= STATE["open_mic_gap"]
+                          and time.time() - STATE.get("ticker_asked", 0) < 30):   # only on karaoke (Spotify jukebox: the PC stays quiet)
+                        e = open_mic_pick()
+                        if e:
+                            STATE["now"] = e
+                            STATE["player"].update(pos=0.0, paused=False, at=time.time(), id=None)
+                            STATE["seq"] += 1
+                            log("open mic:", e["title"])
+                        else:
+                            STATE["quiet_since"] = time.time()          # nothing to play: look again in a while
+                    continue
+                if now.get("open_mic"):
+                    if any(e["status"] == "ready" for e in STATE["queue"]) or time.time() - STATE.get("ticker_asked", 0) > 60:
+                        advance()                                  # someone picked a song: theirs now
+                    elif now.get("phase") == "play" and STATE["player"]["id"] != now["id"] and time.time() - now["phase_at"] > 25:
+                        advance()                                  # the TV didn't start it: another one
                     continue
                 if now.get("phase") == "intro" and time.time() - now["phase_at"] >= float(CFG["intro_secs"]):
                     waited = time.time() - now["phase_at"] - float(CFG["intro_secs"])
@@ -1123,7 +1168,8 @@ def now_playing():
                 "now_playing_duration": p.get("dur") or x.get("dur") or now.get("dur"),
                 "now_playing_position": round(player_pos(), 2) if p["id"] == now["id"] else 0.0,
                 "is_paused": bool(p["paused"]), "kind": now["kind"], "alt_ready": bool(now.get("alt") and have(now["alt"])),
-                "switching": bool(now.get("switch_to")), "file": x.get("file", ""), "id": now["id"]}
+                "switching": bool(now.get("switch_to")), "file": x.get("file", ""), "id": now["id"],
+                "open_mic": bool(now.get("open_mic"))}               # (the ticker shows its words but doesn't count it as sung)
 
 
 def get_queue():
@@ -1959,6 +2005,8 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/retire":                           # word finder: we have a better version of this song
             return self.reply(200, {"ok": retire(q.get("file", [""])[0])})
         if u.path == "/now_playing":
+            if (q.get("from") or [""])[0] == "ticker":
+                STATE["ticker_asked"] = time.time()            # the ticker (or its stand-in) is on karaoke: the open mic may play
             return self.reply(200, now_playing())
         if u.path == "/get_queue":
             return self.reply(200, get_queue())
