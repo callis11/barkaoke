@@ -55,7 +55,8 @@
   .w2 { font-size:2.4vw; font-weight:600; color:rgba(255,255,255,.62); margin-top:.6vw; min-height:3vw; }
   .words.hidden { opacity:0; }
   /* my teams on the karaoke TV: score strip, big alerts, next game (switch: Setup > Spotify & TV on the ticker app) */
-  .tvstrip { position:fixed; left:2.5vw; top:9.5vw; display:flex; flex-direction:column; gap:.5vw; transition:opacity .6s; }
+  .tvstrip { position:fixed; left:2.5vw; top:9.5vw; display:flex; flex-direction:column; gap:.5vw; transition:opacity .6s, top .6s; }
+  .now.faded ~ .tvstrip { top:2.5vw; }   /* no singer's name up there (between songs, or once it has faded): the score takes the corner */
   .tvstrip .g { display:flex; align-items:center; gap:1vw; padding:.7vw 1.3vw; background:var(--glass); backdrop-filter:blur(14px);
     border:1px solid var(--line); border-left:.5vw solid var(--tc, var(--cyan)); border-radius:1.2vw; font-size:1.9vw; font-weight:800; white-space:nowrap; }
   .tvstrip .g small { font-size:1.2vw; font-weight:600; color:var(--dim); }
