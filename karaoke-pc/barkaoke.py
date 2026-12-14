@@ -1057,6 +1057,9 @@ def open_mic_pick():
     recent = set(STATE["open_mic_recent"]) | {e.get("yt") for e in STATE["history"][:20]}
     pool = [y for y, v in LIB.items() if v.get("kind") == "video" and WORDS_OK["ok"].get(y) == 1 and y not in bad
             and y not in recent and v.get("file") and os.path.exists(v["file"])]
+    if OM.get("genres"):                                       # genres picked: only those (everything if none known yet)
+        want = set(OM["genres"])
+        pool = [y for y in pool if want & om_kinds(LIB[y])] or pool
     # music videos first: a lyric video has its own words printed on it (Andrew, Dec 13: "I'm a Song" had them)
     pool = [y for y in pool if not LYRIC_VID.search(LIB[y].get("title") or "")] or pool
     if not pool:
@@ -1080,7 +1083,7 @@ def watchdog():
                 if now is None:
                     if any(e["status"] == "ready" for e in STATE["queue"]):
                         advance()
-                    elif (CFG.get("open_mic", True) and time.time() - STATE["quiet_since"] >= STATE["open_mic_gap"]
+                    elif (OM.get("on", True) and time.time() - STATE["quiet_since"] >= STATE["open_mic_gap"]
                           and time.time() - STATE.get("ticker_asked", 0) < 30):   # only on karaoke (Spotify jukebox: the PC stays quiet)
                         e = open_mic_pick()
                         if e:
@@ -1223,6 +1226,111 @@ def no_sound_mark(yt):
 
 
 SOUND_LATER = set()
+
+
+# ---------------- genres (for the open mic) ----------------
+# Andrew, Dec 13: "add a random or select genre of music for karaoke, when nothing else is playing". Each song's
+# genre is looked up once on Apple's free music search (no account) and kept in the library ("genre"; "genre_raw"
+# is Apple's own word, "year" the release year). The open mic then plays any genre (random), or only the ones
+# picked ("like today's country, rock, rap: random or select multiple").
+GENRES = {"newcountry": "Today's country", "country": "Country", "rock": "Rock", "hiphop": "Rap", "pop": "Pop", "rnb": "R&B"}
+NEW_SINCE = 2019                                               # "today's country": country songs from this year on
+_GENRE_OF = [("country", r"country|americana|honky|bluegrass|cowboy"),
+             ("hiphop", r"hip.?hop|rap|trap"),
+             ("rnb", r"r&b|soul|funk|motown|blues"),
+             ("rock", r"rock|metal|alternative|punk|grunge|indie|emo"),
+             ("pop", r"pop|dance|electronic|singer.?songwriter|adult contemporary|soundtrack|vocal|disco")]
+OM_FILE = os.path.join(CFG["songs"], "open_mic.json")
+OM = {"on": bool(CFG.get("open_mic", True)), "genres": []}        # no genres picked = any (random)
+try:
+    with open(OM_FILE, encoding="utf-8") as f:
+        OM.update({k: v for k, v in json.load(f).items() if k in ("on", "genres")})
+except Exception:
+    pass
+
+
+def genre_bucket(raw):
+    r = (raw or "").lower()
+    return next((k for k, pat in _GENRE_OF if re.search(pat, r)), "other") if r else ""
+
+
+def om_kinds(v):
+    """The open-mic choices a library song counts for: its genre, plus "newcountry" for recent country."""
+    g = v.get("genre") or ""
+    k = {g} if g in GENRES else set()
+    if g == "country" and int(v.get("year") or 0) >= NEW_SINCE:
+        k.add("newcountry")
+    return k
+
+
+def om_save():
+    try:
+        with open(OM_FILE, "w", encoding="utf-8") as f:
+            json.dump(OM, f)
+    except OSError:
+        pass
+
+
+def om_view():
+    with LOCK:
+        n = {}
+        known = 0
+        for y, v in LIB.items():
+            if v.get("kind") == "video" and v.get("file") and os.path.exists(v["file"]):
+                g = v.get("genre")
+                if g is not None:
+                    known += 1
+                    for k in om_kinds(v):
+                        n[k] = n.get(k, 0) + 1
+        total = sum(1 for v in LIB.values() if v.get("kind") == "video")
+    return {"on": OM["on"], "picked": OM["genres"], "genres": [{"k": k, "name": nm, "songs": n.get(k, 0)} for k, nm in GENRES.items()],
+            "looked_up": known, "total": total}
+
+
+def genre_loop():
+    """Look up the genre of every song on the PC, one every 4 seconds (Apple's search allows about 20 a minute)."""
+    time.sleep(90)
+    done = 0
+    while True:
+        try:
+            with LOCK:
+                todo = [(y, v.get("title") or "", v.get("channel") or "") for y, v in LIB.items()
+                        if "genre" not in v and v.get("kind") in ("video", "karaoke")]
+                todo.sort(key=lambda t: 0 if LIB[t[0]].get("kind") == "video" else 1)   # sing-alongs first (the open mic plays those)
+            if not todo:
+                if done:
+                    save_lib(); done = 0
+                time.sleep(600)
+                continue
+            y, title, ch = todo[0]
+            name = song_name(title) or title
+            if " - " not in name and ch:
+                name = re.sub(r"(?i)vevo$|\s*-\s*topic$|official", "", ch).strip() + " " + name
+            q = urllib.parse.urlencode({"term": re.sub(r"[\(\[].*?[\)\]]|\bfeat\..*$|\bft\..*$", "", name)[:100],
+                                        "entity": "song", "limit": 1, "country": "US"})
+            try:
+                with DIRECT.open(urllib.request.Request("https://itunes.apple.com/search?" + q,
+                                                        headers={"User-Agent": "barkaoke"}), timeout=15) as r:
+                    res = (json.loads(r.read() or b"{}").get("results") or [{}])[0]
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 429):
+                    time.sleep(120)
+                    continue
+                res = {}
+            raw = res.get("primaryGenreName") or ""
+            with LOCK:
+                if y in LIB:
+                    LIB[y]["genre"] = genre_bucket(raw) or "other"
+                    LIB[y]["genre_raw"] = raw
+                    if (res.get("releaseDate") or "")[:4].isdigit():
+                        LIB[y]["year"] = int(res["releaseDate"][:4])
+            done += 1
+            if done >= 25:
+                save_lib(); done = 0
+            time.sleep(4)
+        except Exception as e:
+            log("genre lookup:", e)
+            time.sleep(60)
 
 
 def sound_check_loop():
@@ -2017,6 +2125,8 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, get_queue())
         if u.path == "/queue/downloads":
             return self.reply(200, DL.status())
+        if u.path == "/api/open_mic":                           # the open mic: on/off, which genre, songs a genre
+            return self.reply(200, om_view())
         if u.path == "/api/alts":
             try:
                 return self.reply(200, alts((q.get("id") or [""])[0]))
@@ -2071,6 +2181,16 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/control" and j.get("do") == "swap":
                 e = swap(j.get("id"), j.get("yt"), j.get("title") or "", j.get("channel", ""), int(j.get("dur") or 0))
                 return self.reply(200, {"ok": True, "entry": public(e)})
+            if u.path == "/api/open_mic":                       # {"on": true/false, "genres": [] (any) / ["newcountry", "rock"...]}
+                with LOCK:
+                    if "on" in j:
+                        OM["on"] = bool(j["on"])
+                        if not OM["on"] and (STATE.get("now") or {}).get("open_mic"):
+                            advance()                            # off: stop the song it's playing now
+                    if "genres" in j:
+                        OM["genres"] = [g for g in (j["genres"] or []) if g in GENRES]
+                    om_save()
+                return self.reply(200, om_view())
             if u.path == "/api/control":
                 control(j.get("do"), j.get("value", j.get("id")))
                 return self.reply(200, {"ok": True})
@@ -2138,6 +2258,7 @@ class Server(ThreadingHTTPServer):
 def main():
     threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=sound_check_loop, daemon=True).start()
+    threading.Thread(target=genre_loop, daemon=True).start()
     threading.Thread(target=word_finder_loop, daemon=True).start()
     threading.Thread(target=standin_loop, daemon=True).start()
     threading.Thread(target=front_loop, daemon=True).start()
