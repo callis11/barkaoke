@@ -256,27 +256,71 @@ def pc_version():
 
 # ---------------- library: songs already on the PC ----------------
 LOCK = threading.RLock()
-try:
-    with open(LIB_FILE, encoding="utf-8") as f:
-        LIB = json.load(f)                                     # "ytid": {title, channel, kind, dur, file, added}
-except Exception:
-    LIB = {}
+LIB_BAK = os.path.join(CFG["songs"], "library.bak.json")       # a spare copy of the list, at most half an hour old
+BAK = {"n": 0}                                                 # how many songs the spare copy holds
+
+
+def load_lib():
+    """The song list: library.json, or the spare copy when that can't be read. Dec 14, 9 am: the PC went off
+    suddenly, library.json came back unreadable, and the player started from nothing: it rebuilt the list from the
+    song files (which know only title, id and folder) and saved that over the old one, so every song's channel,
+    length and genre was gone. Now an unreadable list is kept aside (library.broken-<when>.json) and the spare is
+    used; only when both are gone does the folder scan rebuild it."""
+    for path in (LIB_FILE, LIB_BAK):
+        if not os.path.exists(path):
+            continue
+        err = None
+        for i in range(6):                                     # (another program holding it for a moment at start-up)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    d = json.load(f)
+                if not isinstance(d, dict):
+                    raise ValueError("not a song list")
+                err = None
+                break
+            except OSError as ex:
+                err = ex
+                time.sleep(0.5)
+            except Exception as ex:
+                err = ex
+                break
+        if err is None:
+            if d or path == LIB_BAK:
+                if path == LIB_BAK:
+                    log("library: using the spare copy,", len(d), "songs")
+                    BAK["n"] = len(d)
+                return d
+            continue                                           # an empty list: see if the spare has more
+        log("library:", os.path.basename(path), "can't be read (" + str(err)[:80] + "), keeping it aside")
+        try:
+            shutil.copyfile(path, os.path.join(CFG["songs"], "library.broken-%s%s.json" % (time.strftime("%Y%m%d-%H%M%S"), "" if path == LIB_FILE else "-spare")))
+        except OSError:
+            pass
+    return {}
+
+
+LIB = load_lib()                                               # "ytid": {title, channel, kind, dur, file, added}
 
 
 def scan_library():
     """Songs in the folder that the library doesn't list (copied from the old PC, or a library.json that got
     overwritten): add them back. Files are "Title---youtubeid.mp4" in a "karaoke" or "video" folder."""
     added = 0
+    fix_ids()
     with LOCK:
+        was_empty = not LIB
         for kind in ("karaoke", "video", ""):                 # "": loose in the main folder (kind from the title)
             folder = os.path.join(CFG["songs"], kind) if kind else CFG["songs"]
             if not os.path.isdir(folder):
                 continue
             for fn in os.listdir(folder):
-                m = re.match(r"(.+)---([\w-]{6,})\.(mp4|mkv|webm)$", fn)
-                if not m:
+                # the id is read the way yt_of() and the word finder read it (the first "---" that an id and the
+                # ending follow), so an id that begins with "-" stays whole: "Title----j5BEmMk7Ro.mp4" is "Title" +
+                # "-j5BEmMk7Ro". Read greedily (Dec 14) 46 songs came out as "Title-" + "j5BEmMk7Ro": no words matched.
+                m = re.search(r"---([\w-]{6,})\.(mp4|mkv|webm)$", fn)
+                if not m or not fn[:m.start()].strip():
                     continue
-                title, yt = m.group(1).strip(), m.group(2)
+                title, yt = fn[:m.start()].strip(), m.group(1)
                 path = os.path.join(folder, fn)
                 x = LIB.get(yt)
                 if x and x.get("file") and os.path.exists(x["file"]):
@@ -290,8 +334,28 @@ def scan_library():
         if added:
             save_lib()
     if added:
-        log("library: found", added, "songs in the folder")
+        log("library: found", added, "songs in the folder" + (" (the list was gone: rebuilt from the song files)" if was_empty else ""))
     return added
+
+
+def fix_ids():
+    """Songs the Dec 14 rebuild listed under a cut-off id (the id begins with "-" and the dash went to the title):
+    put each under its real id, the one in its file name."""
+    moved = 0
+    with LOCK:
+        for y, v in list(LIB.items()):
+            real = yt_of(os.path.basename(v.get("file") or ""))
+            if real and real != y and real.endswith(y) and set(real[:-len(y)]) == {"-"}:
+                if real not in LIB:
+                    v["title"] = re.sub(r"\s*-+$", "", v.get("title") or "")
+                    LIB[real] = v
+                del LIB[y]
+                moved += 1
+        if moved:
+            save_lib()
+    if moved:
+        log("library: put", moved, "songs back under their real ids (ids that begin with a dash)")
+    return moved
 
 
 def save_lib():
@@ -303,15 +367,37 @@ def save_lib():
         tmp = LIB_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(LIB, f)
-        for i in range(10):
+            f.flush()
+            os.fsync(f.fileno())                               # on the disk for real before it takes the old file's place
+        for i in range(10):                                    # (a power cut just after a swap used to leave an empty file)
             try:
                 os.replace(tmp, LIB_FILE)
+                backup_lib()
                 return True
             except OSError as ex:
                 err = ex
                 time.sleep(0.25)
         log("library file is busy, saving it next time:", err)
         return False
+
+
+def backup_lib():
+    """Keep a spare copy of the list (library.bak.json), refreshed at most every half hour and never with a list that
+    has suddenly lost a fifth of its songs. (Call with LOCK held.)"""
+    try:
+        if os.path.exists(LIB_BAK) and time.time() - os.path.getmtime(LIB_BAK) < 1800:
+            return
+        if len(LIB) < 0.8 * BAK["n"]:
+            return
+        tmp = LIB_BAK + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(LIB, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, LIB_BAK)
+        BAK["n"] = len(LIB)
+    except Exception as ex:
+        log("library: couldn't refresh the spare copy:", ex)
 
 
 def lib_items():
@@ -875,6 +961,8 @@ def purge_junk():
     for yt, x in list(LIB.items()):
         if x.get("kind") != "video":
             continue
+        if not x.get("channel") or x.get("kept"):             # who posted it isn't known (a rebuilt list), or it was here
+            continue                                          # before the Dec 14 rebuild and had passed already: it stays
         if someone_else(x.get("title"), x.get("channel")) and not x.get("asked_cover"):
             if retire(x.get("file") or ""):                   # a talent show contestant: nobody means to pick these
                 log("somebody else singing it, retired:", x["title"], "/", x.get("channel"))
@@ -1375,7 +1463,8 @@ def genre_loop():
         try:
             with LOCK:
                 todo = [(y, v.get("title") or "", v.get("channel") or "") for y, v in LIB.items()
-                        if "genre" not in v and v.get("kind") in ("video", "karaoke")]
+                        if "genre" not in v and v.get("kind") in ("video", "karaoke")
+                        and (v.get("channel") or v.get("mend"))]   # (a rebuilt song: once its real title and channel are back)
                 todo.sort(key=lambda t: 0 if LIB[t[0]].get("kind") == "video" else 1)   # sing-alongs first (the open mic plays those)
             if not todo:
                 if done:
@@ -1410,6 +1499,80 @@ def genre_loop():
             time.sleep(4)
         except Exception as e:
             log("genre lookup:", e)
+            time.sleep(60)
+
+
+def file_secs(path):
+    """How long a song file is, in seconds (ffmpeg reads it off the file's header). 0 = can't tell."""
+    try:
+        r = subprocess.run([FFMPEG, "-hide_banner", "-i", path], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=30, creationflags=HIDE)
+        m = re.search(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)", r.stderr or "")
+        return int(round(int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)))) if m else 0
+    except Exception:
+        return 0
+
+
+def mend_loop():
+    """Put back what a list rebuilt from the song files can't know (Dec 14: all 2,701 songs): how long each song is
+    (read off the file) and the upload's real title and channel (YouTube's oEmbed page: one small request, no
+    account, no yt-dlp). One song every two seconds or so, sing-alongs first, not while a guest's song is on. Each song is
+    tried once ("mend") and marked "kept": it was on the PC before the rebuild, so the junk check leaves it alone."""
+    time.sleep(30)
+    done = 0
+    while True:
+        try:
+            with LOCK:
+                now = STATE.get("now")
+                busy = bool((now and not now.get("open_mic")) or STATE.get("queue"))
+                todo = [(y, v.get("file") or "", v.get("kind")) for y, v in LIB.items()
+                        if not v.get("channel") and not v.get("mend") and v.get("file")]
+                todo.sort(key=lambda t: 0 if t[2] == "video" else 1)
+            if not todo:
+                if done:
+                    save_lib()
+                    log("library: every rebuilt song has its details back")
+                    done = 0
+                time.sleep(900)
+                continue
+            if busy:
+                time.sleep(30)
+                continue
+            y, path, _ = todo[0]
+            title = channel = ""
+            if re.fullmatch(r"[\w-]{11}", y):
+                try:
+                    q = urllib.parse.urlencode({"url": "https://www.youtube.com/watch?v=" + y, "format": "json"})
+                    with DIRECT.open(urllib.request.Request("https://www.youtube.com/oembed?" + q,
+                                                            headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as r:
+                        j = json.loads(r.read() or b"{}")
+                    title, channel = str(j.get("title") or "").strip(), str(j.get("author_name") or "").strip()
+                except urllib.error.HTTPError as e:
+                    if e.code == 429 or e.code >= 500:           # asked to slow down, or YouTube's trouble: later
+                        time.sleep(300)
+                        continue
+                    # 400/401/403/404: private, taken down or not embeddable: it stays as the file names it
+                except Exception:
+                    time.sleep(60)                               # no internet just now
+                    continue
+            secs = file_secs(path)
+            with LOCK:
+                v = LIB.get(y)
+                if v:
+                    if secs and not v.get("dur"):
+                        v["dur"] = secs
+                    if channel:
+                        v["channel"] = channel
+                    if title:
+                        v["title"] = title
+                    v["mend"] = 1
+                    v["kept"] = 1
+            done += 1
+            if done % 40 == 0:
+                save_lib()
+            time.sleep(2)                                    # (gently: about two hours for the whole list)
+        except Exception as e:
+            log("mend:", type(e).__name__, e)
             time.sleep(60)
 
 
@@ -2188,6 +2351,8 @@ class H(BaseHTTPRequestHandler):
             kinds = {k: sum(1 for y, v in lib_items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
             return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
                                     "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
+                                    "mend_left": sum(1 for y, v in lib_items() if not v.get("channel") and not v.get("mend")),   # rebuilt songs still waiting for their details
+                                    "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is
                                     "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"]} if HOME else None,
                                     "traveller": REMOTE["who"] if time.time() - REMOTE["seen"] < 30 else ""})
         if u.path == "/api/tv":
@@ -2344,6 +2509,7 @@ class Server(ThreadingHTTPServer):
 def main():
     threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=sound_check_loop, daemon=True).start()
+    threading.Thread(target=mend_loop, daemon=True).start()
     threading.Thread(target=genre_loop, daemon=True).start()
     threading.Thread(target=word_finder_loop, daemon=True).start()
     threading.Thread(target=standin_loop, daemon=True).start()
