@@ -27,6 +27,13 @@ import urllib.parse
 import urllib.request
 
 HIDE = 0x08000000 if os.name == "nt" else 0          # CREATE_NO_WINDOW: yt-dlp / ffmpeg never pop a black window on the TV
+if os.name == "nt":                                   # ...and so that no call can ever forget it: every program started from
+    _popen_init = subprocess.Popen.__init__           # here gets no window (this player runs under pythonw on the TV's desktop)
+
+    def _popen_no_window(self, *a, **kw):
+        kw["creationflags"] = kw.get("creationflags", 0) | HIDE
+        _popen_init(self, *a, **kw)
+    subprocess.Popen.__init__ = _popen_no_window
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
