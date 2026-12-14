@@ -186,9 +186,18 @@ if ($user -notlike "*\*") { $user = "$env:COMPUTERNAME\$user" }       # as SYSTE
 $eact = New-ScheduledTaskAction -Execute $pyw -Argument "`"$E\engine_start.py`"" -WorkingDirectory $E
 $etrg = New-ScheduledTaskTrigger -AtLogOn -User $user
 $eprn = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName "Karaoke Spotify words" -Action $eact -Trigger $etrg -Principal $eprn -Settings $set -Force | Out-Null
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*engine_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-Start-ScheduledTask -TaskName "Karaoke Spotify words"
+# Dec 14: this engine is OFF unless the file engine\on.txt exists. Nothing is plugged into this PC for it to hear, and
+# Andrew uses the PC for karaoke only. (It also flashed a window on the TV every 10 seconds while it looked for its
+# line-in box.) The ticker does Spotify words by itself when this engine doesn't answer. To turn it back on: make an
+# empty file C:\ProgramData\karaoke\engine\on.txt and press Update Karaoke.
+if (Test-Path "$E\on.txt") {
+  Register-ScheduledTask -TaskName "Karaoke Spotify words" -Action $eact -Trigger $etrg -Principal $eprn -Settings $set -Force | Out-Null
+  Start-ScheduledTask -TaskName "Karaoke Spotify words"
+} else {
+  Unregister-ScheduledTask -TaskName "Karaoke Spotify words" -Confirm:$false -ErrorAction SilentlyContinue
+  Write-Host "  off: nothing is plugged in for it to hear (to turn it on, make the file $E\on.txt and press Update Karaoke)"
+}
 Write-Host "apply: Bar Karaoke player (our own; replaces PiKaraoke)"
 $BIN = "$K\bin"
 New-Item -ItemType Directory -Force $BIN | Out-Null
