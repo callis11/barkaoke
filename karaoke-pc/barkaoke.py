@@ -295,11 +295,31 @@ def scan_library():
 
 
 def save_lib():
+    """Write the library file. Windows won't swap the new file in while another program (the word finder) is reading
+    the old one ("[WinError 5] Access is denied"); that used to make a song that had downloaded fine count as a failed
+    download. So: try again for a couple of seconds, and if it still can't, leave it (the next save writes
+    everything anyway; the library in memory is right)."""
     with LOCK:
         tmp = LIB_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(LIB, f)
-        os.replace(tmp, LIB_FILE)
+        for i in range(10):
+            try:
+                os.replace(tmp, LIB_FILE)
+                return True
+            except OSError as ex:
+                err = ex
+                time.sleep(0.25)
+        log("library file is busy, saving it next time:", err)
+        return False
+
+
+def lib_items():
+    """A copy of the library to walk through. Walking LIB itself while a download adds a song stops with "dictionary
+    changed size during iteration" (Dec 14, 4:13 am: that ended the night's batch a fifth of the way in, before any
+    sing-along was fetched)."""
+    with LOCK:
+        return list(LIB.items())
 
 
 def have(yt):
@@ -315,7 +335,7 @@ def search(q, kind):
         if res is not None:
             return res                                        # (home not answering: what's on this PC, then YouTube, as below)
     want = norm(q)
-    local = [dict(v, yt=k, have=True, score=10.0) for k, v in LIB.items()
+    local = [dict(v, yt=k, have=True, score=10.0) for k, v in lib_items()
              if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)
              and k not in TRIES.get("_wrong", [])][:8]
     asks_cover = "cover" in want.split()[-2:]
@@ -835,7 +855,7 @@ def better_version(base, kind):
     title = (LIB.get(yt) or {}).get("title") or re.sub(r"---[\w-]{6,}\.\w+$", "", base)
     name = song_name(title)
     key = norm(name)
-    tried = set(TRIES.get(key, [])) | set(TRIES.get("_retired", [])) | {y for y, v in LIB.items() if v.get("kind") == kind and norm(song_name(v.get("title"))) == key}
+    tried = set(TRIES.get(key, [])) | set(TRIES.get("_retired", [])) | {y for y, v in lib_items() if v.get("kind") == kind and norm(song_name(v.get("title"))) == key}
     if yt:
         tried.add(yt)
     res = [r for r in search(name, kind) if r["yt"] not in tried and not r.get("have") and r["score"] >= 0 and r.get("trusted", True)]
@@ -937,7 +957,7 @@ def have_song(name, kind):
     k = norm(song_name(name))
     if not k:
         return False
-    for y, v in LIB.items():
+    for y, v in lib_items():
         t = norm(song_name(v.get("title")))
         if len(t) < 2 or v.get("kind") != kind:               # (a title that boils down to nothing is "inside" every name: Dec 12,
             continue                                          #  one such upload made every song look like it had a karaoke version,
@@ -964,34 +984,38 @@ def prep(songs):
     try:
         for kind in ("karaoke", "video"):                      # every karaoke version first: they carry the words
             for sg in songs:
-                track = clean_track(str(sg.get("track") or "").strip())
-                artist = re.split(r",|&| feat\.? | ft\.? ", str(sg.get("artist") or ""))[0].strip()
-                PREP["now"] = f"{kind}: {track}"
-                if not track or have_song(track, kind):
+                try:                                           # (one song going wrong must never end the batch)
+                    track = clean_track(str(sg.get("track") or "").strip())
+                    artist = re.split(r",|&| feat\.? | ft\.? ", str(sg.get("artist") or ""))[0].strip()
+                    PREP["now"] = f"{kind}: {track}"
+                    if not track or have_song(track, kind):
+                        PREP["done"] += 1
+                        continue
+                    if free_gb() < MIN_FREE_GB:
+                        log(f"prep: stopped, only {free_gb():.1f} GB free")
+                        PREP["missed"].append(f"(disk full) {kind}: {track}")
+                        PREP["done"] += 1
+                        continue
+                    want = [w for w in norm(track).split() if len(w) > 1] or norm(track).split()
+                    aw = {w for w in norm(artist).split() if len(w) > 2}
+                    by_artist = lambda r: bool(aw & set(norm(r["title"] + " " + r.get("channel", "")).split()))
+                    try:
+                        res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
+                               and all(w.replace("'", "") in norm(r["title"]).replace("'", "") for w in want)     # the song itself, not just the same artist ("Summer of '69" is posted as "Summer Of 69")
+                               and (r["score"] >= (6 if kind == "video" else 2) or (kind != "video" and r["score"] >= 0 and by_artist(r)))
+                               and r.get("trusted", True) and r["yt"] not in TRIES.get("_retired", [])]
+                    except Exception:
+                        res = []
+                    if res:
+                        DL.want(res[0]["yt"], res[0]["title"], kind, res[0]["channel"], res[0]["dur"], low=True)
+                        PREP["queued"] += 1
+                    else:
+                        PREP["missed"].append(f"{kind}: {artist} - {track}")
                     PREP["done"] += 1
-                    continue
-                if free_gb() < MIN_FREE_GB:
-                    log(f"prep: stopped, only {free_gb():.1f} GB free")
-                    PREP["missed"].append(f"(disk full) {kind}: {track}")
+                    time.sleep(3)                                  # go easy on YouTube
+                except Exception as ex:
+                    log("prep: skipped one song -", type(ex).__name__, ex)
                     PREP["done"] += 1
-                    continue
-                want = [w for w in norm(track).split() if len(w) > 1] or norm(track).split()
-                aw = {w for w in norm(artist).split() if len(w) > 2}
-                by_artist = lambda r: bool(aw & set(norm(r["title"] + " " + r.get("channel", "")).split()))
-                try:
-                    res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
-                           and all(w.replace("'", "") in norm(r["title"]).replace("'", "") for w in want)     # the song itself, not just the same artist ("Summer of '69" is posted as "Summer Of 69")
-                           and (r["score"] >= (6 if kind == "video" else 2) or (kind != "video" and r["score"] >= 0 and by_artist(r)))
-                           and r.get("trusted", True) and r["yt"] not in TRIES.get("_retired", [])]
-                except Exception:
-                    res = []
-                if res:
-                    DL.want(res[0]["yt"], res[0]["title"], kind, res[0]["channel"], res[0]["dur"], low=True)
-                    PREP["queued"] += 1
-                else:
-                    PREP["missed"].append(f"{kind}: {artist} - {track}")
-                PREP["done"] += 1
-                time.sleep(3)                                  # go easy on YouTube
     finally:
         PREP.update(running=False, now="")
         log(f"prep: {PREP['queued']} downloads lined up from {PREP['asked']} songs, {len(PREP['missed'])} not found")
@@ -2161,7 +2185,7 @@ class H(BaseHTTPRequestHandler):
                         out[v["kind"]][k] = [ok, y, str(v.get("title") or "")[:160], int(v.get("dur") or 0), str(v.get("channel") or "")[:60]]
             return self.reply(200, out)
         if u.path == "/api/info":
-            kinds = {k: sum(1 for y, v in LIB.items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
+            kinds = {k: sum(1 for y, v in lib_items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
             return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
                                     "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
                                     "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"]} if HOME else None,
