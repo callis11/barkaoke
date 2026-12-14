@@ -225,6 +225,7 @@ function show(st) {
   const up = openMic && st.next.length ? st.next[0] : null;
   if (up) {
     const how = up.status === "failed" ? "Couldn't get that one. Pick another version"
+      : up.status === "ready" ? (up.words_wait ? "Lining up the words. It switches over as soon as they're ready" : "Ready. Switching over")
       : up.progress ? `Getting it ready (${up.progress}%). It switches over as soon as it's ready`
       : "Getting it ready. It switches over as soon as it's ready";
     $("#omUp").innerHTML = `<div class="a">🎤 ${esc(up.who)} is up next: ${esc(tidy(up.song || up.title))}</div><div class="b">${esc(how)}</div>`;

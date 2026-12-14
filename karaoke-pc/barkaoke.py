@@ -1257,8 +1257,20 @@ def watchdog():
                             STATE["quiet_since"] = time.time()          # nothing to play: look again in a while
                     continue
                 if now.get("open_mic"):
-                    if any(e["status"] == "ready" for e in STATE["queue"]) or time.time() - STATE.get("ticker_asked", 0) > 60:
-                        advance()                                  # someone picked a song: theirs now
+                    # someone picked a song: theirs, once it is downloaded AND its words are lined up (Andrew, Dec 14:
+                    # it switched as soon as the file was in and then sat on "Lining up the words" for minutes; the
+                    # open mic keeps playing meanwhile, then only the short countdown). Words taking longer than
+                    # words_wait after the download: it goes anyway, and waits on its card as before.
+                    t = time.time()
+                    for e in STATE["queue"]:
+                        if e["status"] == "ready":
+                            e.setdefault("ready_seen", t)
+                        else:
+                            e.pop("ready_seen", None)
+                    go = any(e["status"] == "ready" and (not words_pending(e) or t - e["ready_seen"] > float(CFG["words_wait"]))
+                             for e in STATE["queue"])
+                    if go or t - STATE.get("ticker_asked", 0) > 60:
+                        advance()
                     elif now.get("phase") == "play" and STATE["player"]["id"] != now["id"] and time.time() - now["phase_at"] > 25:
                         advance()                                  # the TV didn't start it: another one
                     continue
@@ -1301,6 +1313,8 @@ def tv_state():
         now = STATE["now"]
         tl = timeline()
         nxt = [public(e, tl) for e in STATE["queue"][:5]]
+        if now and now.get("open_mic") and nxt and STATE["queue"][0]["status"] == "ready":
+            nxt[0]["words_wait"] = words_pending(STATE["queue"][0])   # (the TV's banner: "lining up the words")
         st = {"seq": STATE["seq"], "volume": STATE["volume"], "next": nxt, "cmd": STATE.get("cmd"),
               "now": None, "phase": "idle"}
         if now:
