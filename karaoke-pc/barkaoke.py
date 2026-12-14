@@ -1054,14 +1054,21 @@ def open_mic_pick():
     """A sing-along for the open mic: on the PC, its words checked, not one of the last 60 played, never a version the
     owner turned down. None if there's nothing like that. (Call with LOCK held.)"""
     bad = set(TRIES.get("_wrong", [])) | set(TRIES.get("_no_sound", []))
-    recent = set(STATE["open_mic_recent"]) | {e.get("yt") for e in STATE["history"][:20]}
     pool = [y for y, v in LIB.items() if v.get("kind") == "video" and WORDS_OK["ok"].get(y) == 1 and y not in bad
-            and y not in recent and v.get("file") and os.path.exists(v["file"])]
-    if OM.get("genres"):                                       # genres picked: only those (everything if none known yet)
-        want = set(OM["genres"])
-        pool = [y for y in pool if want & om_kinds(LIB[y])] or pool
+            and v.get("file") and os.path.exists(v["file"])]
+    if OM.get("genres"):                                       # genres picked: only those (anything while there are too
+        want = set(OM["genres"])                               # few of them to play: still being sorted, or a short list)
+        mine = [y for y in pool if want & om_kinds(LIB[y], y)]
+        if len(mine) >= FEW:
+            pool = mine
     # music videos first: a lyric video has its own words printed on it (Andrew, Dec 13: "I'm a Song" had them)
     pool = [y for y in pool if not LYRIC_VID.search(LIB[y].get("title") or "")] or pool
+    # not the ones just played. A short list (the basement's hits, a genre with few songs) comes round again sooner
+    # instead of running out and playing something else: only its most recent two thirds are left out.
+    inpool = set(pool)
+    played = [y for y in STATE["open_mic_recent"][::-1] + [e.get("yt") for e in STATE["history"][:20]] if y in inpool]
+    recent = set(played[:min(60, len(pool) * 2 // 3)])
+    pool = [y for y in pool if y not in recent]
     if not pool:
         return None
     y = random.choice(pool)
@@ -1233,7 +1240,9 @@ SOUND_LATER = set()
 # genre is looked up once on Apple's free music search (no account) and kept in the library ("genre"; "genre_raw"
 # is Apple's own word, "year" the release year). The open mic then plays any genre (random), or only the ones
 # picked ("like today's country, rock, rap: random or select multiple").
-GENRES = {"newcountry": "Today's country", "country": "Country", "rock": "Rock", "hiphop": "Rap", "pop": "Pop", "rnb": "R&B"}
+GENRES = {"basement": "Basement hits", "newcountry": "Today's country", "country": "Country", "rock": "Rock", "hiphop": "Rap",
+          "pop": "Pop", "rnb": "R&B"}
+FEW = 5                                                        # fewer songs than this in the picked genres: play anything instead
 NEW_SINCE = 2019                                               # "today's country": country songs from this year on
 _GENRE_OF = [("country", r"country|americana|honky|bluegrass|cowboy"),
              ("hiphop", r"hip.?hop|rap|trap"),
@@ -1241,10 +1250,11 @@ _GENRE_OF = [("country", r"country|americana|honky|bluegrass|cowboy"),
              ("rock", r"rock|metal|alternative|punk|grunge|indie|emo"),
              ("pop", r"pop|dance|electronic|singer.?songwriter|adult contemporary|soundtrack|vocal|disco")]
 OM_FILE = os.path.join(CFG["songs"], "open_mic.json")
-OM = {"on": bool(CFG.get("open_mic", True)), "genres": []}        # no genres picked = any (random)
+OM = {"on": bool(CFG.get("open_mic", True)), "genres": [],        # no genres picked = any (random)
+      "hits": []}                                               # the songs played most in the basement, sent by the ticker
 try:
     with open(OM_FILE, encoding="utf-8") as f:
-        OM.update({k: v for k, v in json.load(f).items() if k in ("on", "genres")})
+        OM.update({k: v for k, v in json.load(f).items() if k in ("on", "genres", "hits")})
 except Exception:
     pass
 
@@ -1254,12 +1264,51 @@ def genre_bucket(raw):
     return next((k for k, pat in _GENRE_OF if re.search(pat, r)), "other") if r else ""
 
 
-def om_kinds(v):
-    """The open-mic choices a library song counts for: its genre, plus "newcountry" for recent country."""
+_hk = lambda t: norm(re.sub(r"['\u2019\u2018`\u00b4]", "", t or ""))     # "Don't" / "Don\u2019t" / "Dont" all match
+_HITS = {"at": None, "ids": set(), "ver": 0}                  # ver goes up when the ticker sends a different list
+
+
+def hit_ids():
+    """The songs on the PC that are "Basement hits": the ticker sends the songs played most in the basement (the
+    count behind its Basement Top 10: karaoke, sing-alongs and the jukebox), and each one is found in the library by
+    its name and artist. Worked out again when that list or the library changes. (Call with LOCK held.)"""
+    at = (len(LIB), _HITS["ver"], int(time.time() // 600))    # ...and looked at afresh every 10 minutes anyway
+    if _HITS["at"] == at:
+        return _HITS["ids"]
+    keys = []
+    for h in OM.get("hits") or []:
+        t = _hk(clean_track(str(h.get("track") or "")))
+        a = _hk(re.split(r"[;,&]|\bfeat\b|\bft\b|\band\b", str(h.get("artist") or ""), flags=re.I)[0])
+        if len(t) >= 2:
+            keys.append((t, a))
+    ids = set()
+    for y, v in LIB.items():
+        name = song_name(v.get("title") or "")
+        parts = [_hk(x) for x in re.split(r"\s+[-\u2013\u2014]\s+", name)]
+        hay = " " + _hk(name) + " "
+        who = hay + "| " + _hk(v.get("channel") or "") + " "
+        tight = who.replace(" ", "")
+        for t, a in keys:
+            if a:                                              # the song's name in the title, the artist in the title or the channel
+                if (" " + t + " ") in hay and ((" " + a + " ") in who or (len(a) >= 4 and a.replace(" ", "") in tight)):
+                    ids.add(y)
+                    break
+            elif t in parts:                                   # no artist known: the name has to be one whole side of "A - B"
+                ids.add(y)
+                break
+    _HITS["at"], _HITS["ids"] = at, ids
+    return ids
+
+
+def om_kinds(v, y=None):
+    """The open-mic choices a library song counts for: its genre, plus "newcountry" for recent country and "basement"
+    for a song that gets played a lot here."""
     g = v.get("genre") or ""
     k = {g} if g in GENRES else set()
     if g == "country" and int(v.get("year") or 0) >= NEW_SINCE:
         k.add("newcountry")
+    if y is not None and y in hit_ids():
+        k.add("basement")
     return k
 
 
@@ -1275,16 +1324,23 @@ def om_view():
     with LOCK:
         n = {}
         known = 0
+        want, mine = set(OM["genres"]), 0
+        bad = set(TRIES.get("_wrong", [])) | set(TRIES.get("_no_sound", []))
         for y, v in LIB.items():
             if v.get("kind") == "video" and v.get("file") and os.path.exists(v["file"]):
-                g = v.get("genre")
-                if g is not None:
+                if v.get("genre") is not None:
                     known += 1
-                    for k in om_kinds(v):
-                        n[k] = n.get(k, 0) + 1
+                if WORDS_OK["ok"].get(y) != 1 or y in bad:      # the numbers on the buttons: songs the open mic can
+                    continue                                  # really play (on the PC, words checked)
+                kinds = om_kinds(v, y)
+                for k in kinds:
+                    n[k] = n.get(k, 0) + 1
+                if want & kinds:
+                    mine += 1
         total = sum(1 for v in LIB.values() if v.get("kind") == "video")
     return {"on": OM["on"], "picked": OM["genres"], "genres": [{"k": k, "name": nm, "songs": n.get(k, 0)} for k, nm in GENRES.items()],
-            "looked_up": known, "total": total}
+            "looked_up": known, "total": total, "hits": len(OM.get("hits") or []),
+            "few": bool(want) and mine < FEW}                   # too few to play yet: the open mic plays anything
 
 
 def genre_loop():
@@ -2189,6 +2245,12 @@ class H(BaseHTTPRequestHandler):
                             advance()                            # off: stop the song it's playing now
                     if "genres" in j:
                         OM["genres"] = [g for g in (j["genres"] or []) if g in GENRES]
+                    if isinstance(j.get("hits"), list):          # the ticker: the songs played most in the basement
+                        hits = [{"track": str(h.get("track") or "")[:120], "artist": str(h.get("artist") or "")[:120]}
+                                for h in j["hits"][:200] if isinstance(h, dict) and h.get("track")]
+                        if hits != OM.get("hits"):
+                            OM["hits"] = hits
+                            _HITS["ver"] += 1
                     om_save()
                 return self.reply(200, om_view())
             if u.path == "/api/control":
