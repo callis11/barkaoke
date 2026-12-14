@@ -1068,7 +1068,10 @@ def clean_track(track):
     return t.strip() or track
 
 
-def prep(songs):
+PREP_FILE = os.path.join(CFG["songs"], "prep_pending.json")
+
+
+def prep(songs, resumed=False):
     """The ticker sends the songs people sing most (or a chart to test): fetch the karaoke version of each one we don't
     have yet, then the music videos, quietly (after guests' songs), so the word finder lines them up in the
     background and they're instant on the night. Stops when the disk gets low."""
@@ -1076,6 +1079,12 @@ def prep(songs):
         return
     songs = songs[:450]                                        # (the ticker sends up to 450: lists, favorites, charts, artists' best-known)
     PREP.update(running=True, at=time.strftime("%Y-%m-%d %H:%M"), asked=len(songs), queued=0, done=0, now="", missed=[])
+    if not resumed:                                            # kept on disk until the batch is through: a restart (an
+        try:                                                   # update, a power cut) used to throw the rest of it away
+            with open(PREP_FILE, "w", encoding="utf-8") as f:
+                json.dump({"songs": songs, "at": time.time(), "tries": 0}, f)
+        except OSError:
+            pass
     try:
         for kind in ("karaoke", "video"):                      # every karaoke version first: they carry the words
             for sg in songs:
@@ -1114,6 +1123,33 @@ def prep(songs):
     finally:
         PREP.update(running=False, now="")
         log(f"prep: {PREP['queued']} downloads lined up from {PREP['asked']} songs, {len(PREP['missed'])} not found")
+        try:
+            os.remove(PREP_FILE)                               # through: nothing to pick back up
+        except OSError:
+            pass
+
+
+def prep_resume():
+    """A batch that a restart cut short starts again from the top, a minute and a half after the player is back:
+    the songs already on the PC go by in no time, the rest (looked up or not, downloaded or only in line) get their
+    turn. Given up after 3 tries or a day, so one bad batch can't go round for ever."""
+    time.sleep(90)
+    try:
+        with open(PREP_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        songs = [x for x in d.get("songs") or [] if isinstance(x, dict)]
+        tries = int(d.get("tries") or 0)
+        if not songs or tries >= 3 or time.time() - float(d.get("at") or 0) > 86400:
+            os.remove(PREP_FILE)
+            return
+        d["tries"] = tries + 1
+        with open(PREP_FILE, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    except (OSError, ValueError):
+        return
+    if not PREP["running"]:
+        log("prep: picking the batch a restart cut short back up,", len(songs), "songs")
+        prep(songs, resumed=True)
 
 
 # ---------------- playing ----------------
@@ -1359,7 +1395,7 @@ SOUND_LATER = set()
 # genre is looked up once on Apple's free music search (no account) and kept in the library ("genre"; "genre_raw"
 # is Apple's own word, "year" the release year). The open mic then plays any genre (random), or only the ones
 # picked ("like today's country, rock, rap: random or select multiple").
-GENRES = {"basement": "Basement hits", "newcountry": "Today's country", "country": "Country", "rock": "Rock", "hiphop": "Rap",
+GENRES = {"basement": "Basement hits", "taylor": "Taylor Swift", "newcountry": "Today's country", "country": "Country", "rock": "Rock", "hiphop": "Rap",
           "pop": "Pop", "rnb": "R&B"}
 FEW = 5                                                        # fewer songs than this in the picked genres: play anything instead
 NEW_SINCE = 2019                                               # "today's country": country songs from this year on
@@ -1419,6 +1455,9 @@ def hit_ids():
     return ids
 
 
+TAYLOR = re.compile(r"taylor\s*swift", re.I)
+
+
 def om_kinds(v, y=None):
     """The open-mic choices a library song counts for: its genre, plus "newcountry" for recent country and "basement"
     for a song that gets played a lot here."""
@@ -1428,6 +1467,8 @@ def om_kinds(v, y=None):
         k.add("newcountry")
     if y is not None and y in hit_ids():
         k.add("basement")
+    if TAYLOR.search(v.get("title") or "") or TAYLOR.search(v.get("channel") or ""):
+        k.add("taylor")                                        # (Andrew, Dec 14: every Taylor Swift song is being loaded)
     return k
 
 
@@ -2617,6 +2658,7 @@ def main():
     threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=sound_check_loop, daemon=True).start()
     threading.Thread(target=mend_loop, daemon=True).start()
+    threading.Thread(target=prep_resume, daemon=True).start()
     threading.Thread(target=genre_loop, daemon=True).start()
     threading.Thread(target=word_finder_loop, daemon=True).start()
     threading.Thread(target=standin_loop, daemon=True).start()

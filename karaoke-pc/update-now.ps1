@@ -24,6 +24,7 @@ if (-not $latest) {
   } else {
     Say "  Installing version $latest now. This takes 1 to 3 minutes (longer if it has to download something big)." Yellow
     Say "  The TV's karaoke page closes and comes back by itself."
+    try { Set-Content "$K\update-now.txt" (Get-Date -Format s) } catch { }   # "now": apply.ps1 doesn't wait for a gap between singers
     try { Start-ScheduledTask -TaskName "Karaoke PC sync" -ErrorAction Stop }
     catch { Say "  Couldn't start the updater: $($_.Exception.Message)" Red }
     $t0 = Get-Date

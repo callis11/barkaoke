@@ -6,6 +6,40 @@ $ErrorActionPreference = "Continue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $K = "C:\ProgramData\karaoke"
 New-Item -ItemType Directory -Force $K | Out-Null
+# ---- an update never cuts a singer off, or a batch of songs half way (Dec 14, 2026) ----
+# Putting a new version in restarts the player. So while somebody's song is playing or waiting in line (the open
+# mic's own songs don't count), or the PC is lining up a batch of songs, this run stops right here, before it changes
+# anything: sync.ps1 logs the reason and tries again at its next 15-minute check. After 3 hours of waiting it goes
+# ahead anyway. The "Update Karaoke" button means "now": it leaves update-now.txt, and then there is no waiting.
+$waitFile = "$K\update-waiting.txt"
+$busy = ""
+if (Test-Path "$K\update-now.txt") {
+  Remove-Item "$K\update-now.txt" -Force -ErrorAction SilentlyContinue
+} else {
+  try {
+    $st = Invoke-RestMethod "http://127.0.0.1:5555/api/state" -TimeoutSec 4
+    if (($st.now -and -not $st.now.open_mic) -or ($st.queue -and @($st.queue).Count -gt 0)) { $busy = "someone is singing" }
+  } catch { }
+  if (-not $busy) {
+    try {
+      $inf = Invoke-RestMethod "http://127.0.0.1:5555/api/info" -TimeoutSec 8
+      if ($inf.prep -and $inf.prep.running) { $busy = "a batch of songs is being lined up" }
+    } catch { }
+  }
+}
+if ($busy) {
+  $since = Get-Date
+  try {
+    if (Test-Path $waitFile) { $since = [datetime]((Get-Content $waitFile -Raw).Trim()) }
+    else { Set-Content $waitFile (Get-Date -Format s) }
+  } catch { Set-Content $waitFile (Get-Date -Format s) }
+  if (((Get-Date) - $since).TotalHours -lt 3) {
+    throw "waiting, $busy. This update goes in at the first 15-minute check that finds the PC free (or after 3 hours)."
+  }
+  Write-Host "apply: waited 3 hours ($busy), going ahead"
+}
+Remove-Item $waitFile -Force -ErrorAction SilentlyContinue
+
 function Get-File($url, $out) {   # a file that's in use is skipped (logged), never stops the whole update
   Write-Host "download $url"
   try { Invoke-WebRequest $url -OutFile $out -UseBasicParsing -ErrorAction Stop }
