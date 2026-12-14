@@ -232,7 +232,9 @@ function show(st) {
   $("#omUp").classList.toggle("hidden", !up);
   // the name card shows for the first 12 s of a song and the last 20 s; the up-next card stays up while there's a line
   const t = v.currentTime || 0, d = v.duration || 0;
-  const nameUp = playing && (t < 12 || (d && d - t < 20) || v.paused);
+  // (open mic: "OPEN MIC" and the song's name stay up the whole song: nobody's singing it, so the room needs to see
+  //  what it is to grab a mic. Andrew, Dec 14, on Karaoke Go)
+  const nameUp = playing && (openMic || t < 12 || (d && d - t < 20) || v.paused);
   $("#now").classList.toggle("faded", !nameUp);
   $("#next").classList.toggle("faded", !(playing && (st.next.length || nameUp || openMic)));   // (open mic: the join code stays up)
 }
