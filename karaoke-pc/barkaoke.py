@@ -1509,6 +1509,101 @@ def genre_loop():
             time.sleep(60)
 
 
+# ---------------- this PC's own sound: which output it comes out of, and how loud ----------------
+# Andrew, Dec 14 (for Karaoke Go): "sometimes it will be playing from the 3.5 audio jack and sometimes it'll be HDMI
+# so I don't want to be restricted ... I can turn up the volume of the PC. I can turn it down." Windows' own sound
+# controls, through pycaw (pip; apply.ps1 installs it): the list of outputs that are plugged in, which one is the
+# default, switching the default (the TV page's sound follows it by itself), and the PC's master volume.
+AUDIO_LOCK = threading.Lock()
+
+
+def audio_kind(name):
+    """What an output is, from Windows' name for it: "hdmi" (the TV), "jack" (3.5 mm / the PC's own speakers),
+    "bt", "usb" or "" (something else)."""
+    n = (name or "").lower()
+    if re.search(r"hdmi|display audio|displayport|nvidia high def|amd high def|\btv\b|monitor", n):
+        return "hdmi"
+    if re.search(r"bluetooth|hands-free", n):
+        return "bt"
+    if re.search(r"usb", n):
+        return "usb"
+    if re.search(r"speaker|headphone|headset|realtek|conexant|line out|analog|high definition audio", n):
+        return "jack"
+    return ""
+
+
+def audio_do(fn):
+    """Run fn(AudioUtilities, EDataFlow, DEVICE_STATE, ERole) with Windows' sound system open on this thread."""
+    if os.name != "nt":
+        raise RuntimeError("Only on the Windows karaoke PC")
+    try:
+        import comtypes
+        from pycaw.utils import AudioUtilities
+        from pycaw.constants import EDataFlow, DEVICE_STATE, ERole
+    except Exception:
+        raise RuntimeError("The sound controls aren't on this PC yet. They install with its next update (press Update Karaoke)")
+    with AUDIO_LOCK:
+        comtypes.CoInitialize()
+        try:
+            return fn(AudioUtilities, EDataFlow, DEVICE_STATE, ERole)
+        finally:
+            comtypes.CoUninitialize()
+
+
+def audio_view():
+    """{"ok", "devices": [{"id", "name", "kind", "on"}], "volume": 0-100 or None, "muted"} ("on" = sound goes there now)."""
+    def go(AU, EDataFlow, DEVICE_STATE, ERole):
+        cur = AU.GetSpeakers()
+        cur_id = cur.id if cur else ""
+        devs = []
+        for d in AU.GetAllDevices(EDataFlow.eRender.value, DEVICE_STATE.ACTIVE.value):
+            name = str(d.FriendlyName or "Sound output")
+            devs.append({"id": d.id, "name": name, "kind": audio_kind(name), "on": d.id == cur_id})
+        vol = muted = None
+        if cur:
+            ev = cur.EndpointVolume
+            vol, muted = int(round(ev.GetMasterVolumeLevelScalar() * 100)), bool(ev.GetMute())
+        return {"ok": True, "devices": devs, "volume": vol, "muted": muted}
+    try:
+        return audio_do(go)
+    except Exception as ex:
+        return {"ok": False, "error": str(ex)[:200], "devices": [], "volume": None, "muted": None}
+
+
+def audio_set(j):
+    """{"device": id} = send the sound there; {"volume": 0-100} or {"step": +1/-1} = the PC's master volume;
+    {"mute": true/false}. Answers like audio_view(), with "error" when a change didn't take."""
+    def go(AU, EDataFlow, DEVICE_STATE, ERole):
+        if j.get("device"):
+            names = {d.id: str(d.FriendlyName or "") for d in AU.GetAllDevices(EDataFlow.eRender.value, DEVICE_STATE.ACTIVE.value)}
+            if j["device"] not in names:
+                raise ValueError("That output isn't plugged in right now")
+            AU.SetDefaultDevice(j["device"], [ERole.eConsole, ERole.eMultimedia, ERole.eCommunications])
+            log("sound output switched to", names[j["device"]])
+        if "volume" in j or j.get("step") or "mute" in j:
+            cur = AU.GetSpeakers()
+            if not cur:
+                raise ValueError("Windows has no sound output right now")
+            ev = cur.EndpointVolume
+            if "volume" in j or j.get("step"):
+                v = float(j["volume"]) if "volume" in j else round(ev.GetMasterVolumeLevelScalar() * 100) + (1 if float(j["step"]) > 0 else -1)
+                v = max(0.0, min(100.0, v))
+                ev.SetMasterVolumeLevelScalar(v / 100.0, None)
+                if v > 0 and "mute" not in j:
+                    ev.SetMute(0, None)                          # turning it up un-mutes it
+            if "mute" in j:
+                ev.SetMute(1 if j["mute"] else 0, None)
+    err = ""
+    try:
+        audio_do(go)
+    except Exception as ex:
+        err = str(ex)[:200]
+    out = audio_view()
+    if err:
+        out["error"] = err
+    return out
+
+
 def file_secs(path):
     """How long a song file is, in seconds (ffmpeg reads it off the file's header). 0 = can't tell."""
     try:
@@ -2360,7 +2455,8 @@ class H(BaseHTTPRequestHandler):
                                     "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
                                     "mend_left": sum(1 for y, v in lib_items() if not v.get("channel") and not v.get("mend")),   # rebuilt songs still waiting for their details
                                     "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is
-                                    "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"]} if HOME else None,
+                                    "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"],
+                                               "name": str(CFG.get("name") or socket.gethostname())} if HOME else None,
                                     "traveller": REMOTE["who"] if time.time() - REMOTE["seen"] < 30 else ""})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
@@ -2379,6 +2475,8 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, DL.status())
         if u.path == "/api/open_mic":                           # the open mic: on/off, which genre, songs a genre
             return self.reply(200, om_view())
+        if u.path == "/api/audio":                              # this PC's sound: outputs plugged in, which one, how loud
+            return self.reply(200, audio_view())
         if u.path == "/api/alts":
             try:
                 return self.reply(200, alts((q.get("id") or [""])[0]))
@@ -2433,6 +2531,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/control" and j.get("do") == "swap":
                 e = swap(j.get("id"), j.get("yt"), j.get("title") or "", j.get("channel", ""), int(j.get("dur") or 0))
                 return self.reply(200, {"ok": True, "entry": public(e)})
+            if u.path == "/api/audio":                          # {"device": id} / {"volume": 0-100} / {"step": +1/-1} / {"mute": bool}
+                return self.reply(200, audio_set(j))
             if u.path == "/api/open_mic":                       # {"on": true/false, "genres": [] (any) / ["newcountry", "rock"...]}
                 with LOCK:
                     if "on" in j:

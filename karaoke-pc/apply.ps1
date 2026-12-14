@@ -94,7 +94,7 @@ if (-not (Test-Path $py)) {
   Get-File "https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe" "$K\python-setup.exe"
   Start-Process "$K\python-setup.exe" -ArgumentList "/quiet InstallAllUsers=1 PrependPath=1 Include_test=0" -Wait
 }
-& $py -m pip install --quiet --upgrade pillow vosk segno 2>&1 | Out-String | Write-Host
+& $py -m pip install --quiet --upgrade pillow vosk segno pycaw 2>&1 | Out-String | Write-Host   # (pycaw: this PC's sound output and volume, for the admin page)
 # Windows' own OCR for the word finder (much quicker than Tesseract on short lines); it's tested against Tesseract first
 & $py -m pip install --quiet --upgrade winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Globalization winrt-Windows.Storage winrt-Windows.Storage.Streams winrt-Windows.Graphics.Imaging winrt-Windows.Foundation winrt-Windows.Foundation.Collections 2>&1 | Out-String | Write-Host
 # English OCR pack: checked once (Windows' installer can sit waiting for a restart, so it gets 5 minutes, then we move on)
