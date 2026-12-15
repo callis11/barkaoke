@@ -2634,6 +2634,13 @@ class H(BaseHTTPRequestHandler):
             out = audio_view()                                  # and the sound tune ("eq")
             out["eq"] = tune_view()
             return self.reply(200, out)
+        if u.path == "/api/corner/shot":                        # a look at this PC's screen, for a browser on this PC only
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self.reply(403, {"error": "only from the PC itself"})
+            try:
+                return self.reply(200, corner_shot(bool(q.get("zoom"))), "image/png")
+            except Exception as e:
+                return self.reply(500, {"error": str(e)[:200]})
         if u.path == "/api/corner":                             # the game in the corner (corner_view)
             return self.reply(200, corner_view())
         if u.path == "/api/alts":
@@ -2766,9 +2773,11 @@ def open_tv():
 # (corner-browser) so a sign-in to YouTube TV / Netflix / Prime stays put. Andrew signs in himself at the PC.
 # It can't be put INSIDE the TV page: YouTube TV, Netflix and Prime refuse to load inside another site's page.
 # (No remote-debugging port on purpose: Google refuses sign-ins in a browser that has one.)
-#   no frame    it opens full screen (--start-fullscreen: Edge then draws no title bar) and is shrunk to its corner
-#               from outside. If it has a title bar anyway: F11 is pressed in it once (after 4 seconds), and if that
-#               doesn't do it either the title bar is taken off the Windows way (after 9 seconds).
+#   no frame    Edge draws its own title bar on such a window and nothing switches it off (and a full-screen Edge
+#               window can't be shrunk: v127 tried, Edge snaps it straight back to the whole screen. Andrew: "It's
+#               just full screen over karaoke"). So the window is CUT to the web page inside it: Edge keeps a child
+#               window exactly over the page (content_rect), the window is placed so that part lands on the corner,
+#               and everything around it (title bar, borders) is cut away with a window region.
 #   on top      made "always on top", checked every 2 seconds; if the TV page still sits above it (v126: Andrew,
 #               "doesn't go in front of karaoke site"), it is tied to the TV page's window so it has to be above it.
 #   channels    a link opens it at a game (paste one from the YouTube TV app's Share button); links can be saved
@@ -2792,7 +2801,7 @@ CORNER_MSG = [""]
 CORNER_OPENED = [0.0]                                    # when the window was last opened
 CORNER_WIN = {}                                          # what the last placing found (shown as "win")
 CORNER_PIDS = {"at": 0.0, "pids": set()}
-CORNER_F11 = [0.0]                                       # the opening that already had its one F11 press
+CORNER_FIT = {}                                          # (asked w, h) -> the picture size the browser really gives
 try:
     with open(CORNER_FILE, encoding="utf-8") as f:
         CORNER.update({k: v for k, v in json.load(f).items() if k in CORNER})
@@ -2875,7 +2884,7 @@ def corner_open():
         return
     corner_kill()
     x, y, w, h = corner_rect()
-    args = [exe, "--app=" + corner_url(), "--start-fullscreen", "--user-data-dir=" + os.path.join(HERE, "corner-browser"),
+    args = [exe, "--app=" + corner_url(), "--user-data-dir=" + os.path.join(HERE, "corner-browser"),
             "--window-position=%d,%d" % (x, y), "--window-size=%d,%d" % (w, h), "--no-first-run",
             "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-features=Translate",
             "--noerrdialogs", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble"]
@@ -2885,6 +2894,7 @@ def corner_open():
     CORNER_OPENED[0] = time.time()
     CORNER_MSG[0] = ""
     CORNER_WIN.clear()
+    CORNER_FIT.clear()
     log("corner window opened:", corner_url(), "sound" if CORNER.get("sound") else "muted")
 
 
@@ -2917,11 +2927,14 @@ def win_api():
             ("ShowWindow", wintypes.BOOL, [H, I]), ("SetForegroundWindow", wintypes.BOOL, [H]),
             ("GetTopWindow", H, [H]), ("GetWindow", H, [H, wintypes.UINT]),
             ("GetSystemMetrics", I, [I]), ("SetCursorPos", wintypes.BOOL, [I, I]),
-            ("PostMessageW", wintypes.BOOL, [H, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]),
+            ("EnumChildWindows", wintypes.BOOL, [H, u.ENUMPROC, wintypes.LPARAM]),
+            ("GetWindowRgnBox", I, [H, ctypes.POINTER(wintypes.RECT)]), ("SetWindowRgn", I, [H, ctypes.c_void_p, wintypes.BOOL]),
             ("mouse_event", None, [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]),
             ("keybd_event", None, [ctypes.c_ubyte, ctypes.c_ubyte, wintypes.DWORD, ctypes.c_size_t])):
         fn = getattr(u, name)
         fn.restype, fn.argtypes = res, args
+    u.gdi = ctypes.WinDLL("gdi32")
+    u.gdi.CreateRectRgn.restype, u.gdi.CreateRectRgn.argtypes = ctypes.c_void_p, [I, I, I, I]
     u.ctypes = ctypes
     u.wintypes = wintypes
     WINAPI[0] = u
@@ -2933,19 +2946,45 @@ def corner_screen():
     return u.GetSystemMetrics(0) or 1920, u.GetSystemMetrics(1) or 1080
 
 
-def corner_rect():
+def corner_rect(size=None):
+    """Where the picture goes on the screen: x, y, w, h. `size` = the size the browser really gave, when it wouldn't
+    go as small as asked."""
     sw, sh = corner_screen() if os.name == "nt" else (1920, 1080)
-    if CORNER.get("big"):
-        w = int(sw * 0.7)
-        h = int(w * 9 / 16)
-        return (sw - w) // 2, (sh - h) // 2, w, h
-    w = int(sw * CORNER_SIZES.get(CORNER.get("size"), 0.33))
+    w = int(sw * (0.7 if CORNER.get("big") else CORNER_SIZES.get(CORNER.get("size"), 0.33)))
     h = int(w * 9 / 16)
+    if size:
+        w, h = size
+    if CORNER.get("big"):
+        return (sw - w) // 2, (sh - h) // 2, w, h
     m = int(sw * 0.015)
     spot = CORNER.get("spot") or "br"
     x = m if spot[1] == "l" else sw - w - m
     y = m if spot[0] == "t" else sh - h - m
     return x, y, w, h
+
+
+def content_rect(hwnd):
+    """The part of an Edge window that is the web page itself (no title bar, no borders): (left, top, right, bottom)
+    on the screen, or None. Edge keeps a child window exactly over the page."""
+    u = win_api()
+    ctypes, wintypes = u.ctypes, u.wintypes
+    best = []
+
+    def each(h, _):
+        try:
+            cls = ctypes.create_unicode_buffer(80)
+            u.GetClassNameW(h, cls, 80)
+            if cls.value == "Chrome_RenderWidgetHostHWND" and u.IsWindowVisible(h):
+                r = wintypes.RECT()
+                u.GetWindowRect(h, ctypes.byref(r))
+                best.append(((r.right - r.left) * (r.bottom - r.top), (r.left, r.top, r.right, r.bottom)))
+        except Exception:
+            pass
+        return True
+    cb = u.ENUMPROC(each)
+    u.EnumChildWindows(hwnd, cb, 0)
+    best = [x for x in best if x[0] > 0]
+    return max(best)[1] if best else None
 
 
 def browser_windows():
@@ -3006,15 +3045,15 @@ def kiosk_window(wins):
 
 
 def corner_place(activate=False):
-    """Into its corner (or big in the middle), no frame, on top of the TV page. Only touches the window when something
-    is off, so it can run every couple of seconds. True = the window was found."""
+    """The picture into its corner (or big in the middle), cut to the web page, on top of the TV page. Only touches
+    the window when something is off, so it can run every couple of seconds. True = the window was found."""
     u = win_api()
     ctypes, wintypes = u.ctypes, u.wintypes
     d = {"at": time.strftime("%H:%M:%S"), "found": False}
     wins = browser_windows()
     me = corner_window(wins)
     if not me:
-        d["note"] = "no window yet (%d Edge windows on screen)" % len(wins)
+        d["note"] = "no window yet (%d browser windows on screen)" % len(wins)
         CORNER_WIN.clear()
         CORNER_WIN.update(d)
         return False
@@ -3027,53 +3066,96 @@ def corner_place(activate=False):
             return True
         now = [w["hwnd"] for w in browser_windows()]
         return hwnd in now and (kiosk["hwnd"] not in now or now.index(hwnd) < now.index(kiosk["hwnd"]))
+
+    def rect_of(h):
+        r = wintypes.RECT()
+        u.GetWindowRect(h, ctypes.byref(r))
+        return r.left, r.top, r.right, r.bottom
     if u.IsIconic(hwnd):
         u.ShowWindow(hwnd, 4)                              # it was minimised: show it again, without taking the keyboard
         d["restored"] = True
-    style = u.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF
-    framed = (style & 0x00C00000) == 0x00C00000            # a title bar
-    stripped = False
-    age = time.time() - CORNER_OPENED[0]
-    if framed and age > 4 and CORNER_F11[0] != CORNER_OPENED[0]:
-        CORNER_F11[0] = CORNER_OPENED[0]                   # full screen didn't take by itself: press F11 in it, once
-        u.PostMessageW(hwnd, 0x0100, 0x7A, 0x00570001)
-        u.PostMessageW(hwnd, 0x0101, 0x7A, 0xC0570001 - (1 << 32))
-        d["f11"] = True
-    elif framed and age > 9:                               # still a title bar: take the frame off the Windows way
-        new = style & ~(0x00C00000 | 0x00040000) & 0xFFFFFFFF
-        u.SetWindowLongW(hwnd, -16, new - (1 << 32) if new & 0x80000000 else new)
-        stripped = True
     x, y, w, h = corner_rect()
-    r = wintypes.RECT()
-    u.GetWindowRect(hwnd, ctypes.byref(r))
-    cur = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+    ask = (w, h)
+    fit = CORNER_FIT.get(ask)                              # the browser wouldn't take this size: what it gave instead
+    tx, ty, tw, th = corner_rect(fit) if fit else (x, y, w, h)
+    wr = rect_of(hwnd)
+    cr = content_rect(hwnd)
+    ins = None                                             # how far the web page sits inside the window: left, top, right, bottom
+    if cr:
+        ins = (cr[0] - wr[0], cr[1] - wr[1], wr[2] - cr[2], wr[3] - cr[3])
+        if not (0 <= ins[0] <= 40 and 0 <= ins[1] <= 300 and 0 <= ins[2] <= 40 and 0 <= ins[3] <= 40):
+            ins = None
+    il, it, ir, ib = ins or (0, 0, 0, 0)
+    pic = (wr[0] + il, wr[1] + it, wr[2] - wr[0] - il - ir, wr[3] - wr[1] - it - ib)      # where the picture is now
     top = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
     was_above = not kiosk or order.index(hwnd) < order.index(kiosk["hwnd"])
-    d.update(found=True, title=me["title"][:80], framed=framed, was={"rect": list(cur), "top": top, "above": was_above},
-             want=[x, y, w, h], kiosk=bool(kiosk),
+    d.update(found=True, title=me["title"][:80], ins=list(ins) if ins else None,
+             was={"pic": list(pic), "top": top, "above": was_above}, want=[tx, ty, tw, th], kiosk=bool(kiosk),
              kiosk_top=bool(kiosk and u.GetWindowLongW(kiosk["hwnd"], -20) & 0x8))
-    if cur != (x, y, w, h) or not top or not was_above or stripped or activate:
-        flags = 0x0020 | 0x0040 | (0 if activate else 0x0010)   # FRAMECHANGED | SHOWWINDOW | (NOACTIVATE)
-        ok = u.SetWindowPos(hwnd, -1, x, y, w, h, flags)        # -1 = always on top
+    if pic != (tx, ty, tw, th) or not top or not was_above or activate:
+        flags = 0x0040 | (0 if activate else 0x0010)       # SHOWWINDOW | (NOACTIVATE)
+        aw, ah = w + il + ir, h + it + ib                  # always ask for the size that is wanted
+        ok = u.SetWindowPos(hwnd, -1, tx - il, ty - it, aw, ah, flags)   # -1 = always on top
         d["moved"] = bool(ok)
         if not ok:
             d["err"] = ctypes.get_last_error()
+        wr = rect_of(hwnd)
+        got = (wr[2] - wr[0] - il - ir, wr[3] - wr[1] - it - ib)
+        if (wr[2] - wr[0], wr[3] - wr[1]) != (aw, ah) and got[0] > 50 and got[1] > 50:
+            CORNER_FIT[ask] = got                          # the browser has a smallest size: keep it, in the same corner
+            tx, ty, tw, th = corner_rect(got)
+            u.SetWindowPos(hwnd, -1, tx - il, ty - it, 0, 0, 0x0001 | 0x0010)      # NOSIZE | NOACTIVATE
+            wr = rect_of(hwnd)
+        elif ok:
+            CORNER_FIT.pop(ask, None)
+            tx, ty, tw, th = x, y, w, h
         if activate:
             u.SetForegroundWindow(hwnd)
-            u.SetCursorPos(x + w // 2, y + h // 2)             # the mouse pointer into it (the TV page hides it)
+            u.SetCursorPos(tx + tw // 2, ty + th // 2)     # the mouse pointer into it (the TV page hides it)
         if kiosk and not above():
             # the TV page's window still sits above it: tie the game window to it (an owned window is always in
             # front of its owner), then put it on top again
             u.SetWindowLongPtrW(hwnd, -8, kiosk["hwnd"])
-            u.SetWindowPos(hwnd, -1, x, y, w, h, 0x0040 | 0x0010)
+            u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
             d["tied"] = True
+    # cut the window to the web page (or take the cut away when the page inside can't be found)
+    box = wintypes.RECT()
+    has = u.GetWindowRgnBox(hwnd, ctypes.byref(box)) not in (0, None)
+    if ins:
+        cut = (il, it, wr[2] - wr[0] - ir, wr[3] - wr[1] - ib)
+        if not has or (box.left, box.top, box.right, box.bottom) != cut:
+            u.SetWindowRgn(hwnd, u.gdi.CreateRectRgn(*cut), True)
+            d["cut"] = list(cut)
+    elif has:
+        u.SetWindowRgn(hwnd, None, True)
+        d["cut"] = None
+    d["pic"] = [wr[0] + il, wr[1] + it, wr[2] - wr[0] - il - ir, wr[3] - wr[1] - it - ib]
+    d["fit"] = list(CORNER_FIT[ask]) if ask in CORNER_FIT else None
     d["above"] = above()
     d["top"] = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
-    if d.get("above") != CORNER_WIN.get("above") or d.get("found") != CORNER_WIN.get("found") or d.get("err"):
+    if any(d.get(k) != CORNER_WIN.get(k) for k in ("above", "found", "pic", "ins")) or d.get("err"):
         log("corner window:", json.dumps(d))
     CORNER_WIN.clear()
     CORNER_WIN.update(d)
     return True
+
+
+def corner_shot(zoom=False):
+    """A picture of this PC's screen as PNG bytes (shrunk; zoom = full size around the game window), to check from
+    afar how the game window looks. Only handed to a browser on this PC itself."""
+    import io
+    from PIL import ImageGrab
+    win_api()
+    img = ImageGrab.grab()
+    pic = CORNER_WIN.get("pic")
+    if zoom and pic:
+        x, y, w, h = pic
+        img = img.crop((max(0, x - 60), max(0, y - 80), min(img.width, x + w + 60), min(img.height, y + h + 60)))
+    else:
+        img.thumbnail((1280, 720))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
 
 
 CORNER_KEYS = {"esc": 0x1B, "enter": 0x0D, "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,

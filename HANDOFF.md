@@ -1148,3 +1148,10 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - NOT inside tv.html and no remote-debugging port, on purpose: YouTube TV / Netflix / Prime refuse to load inside another page, and Google refuses sign-in in a browser with a debugging port.
 - New `POST /api/update_now`: leaves `update-now.txt` and tries to start the "Karaoke PC sync" task (the player has no admin rights, so starting may be refused; the note is then picked up at the next 15-minute check). Lets a chat install a fix without Andrew walking to the PC.
 - All of this was only run against a pretend desktop (window logic) and a practice browser (the app). Not yet seen on the real PC.
+
+## v128: game in the corner, third go (Dec 15, 4:15 pm)
+- v127 on the real PC: in front now, but FULL SCREEN over the karaoke ("It's just full screen over karaoke"). The PC's own report showed why: every 2 s the window was back at 0,0,1920,1080. A full-screen Edge window can't be shrunk from outside (Chromium throws the asked size away while it is full screen). So `--start-fullscreen`, the F11 press and the frame stripping are all gone.
+- Now: a normal `--app` window, CUT to the web page inside it. `content_rect()` finds Edge's child window that sits exactly over the page (class `Chrome_RenderWidgetHostHWND`); `corner_place()` positions the window so that part lands on the corner and cuts the rest (Edge's own title bar, the borders) away with a window region (`SetWindowRgn`). If Edge won't go as small as asked, its own smallest size is kept, still tucked into the corner (`CORNER_FIT`).
+- "win" in `/api/corner` now has: ins (how far the page sits inside the window), was.pic / pic / want (the picture's place), cut, fit, above, top, tied.
+- New `GET /api/corner/shot` (`?zoom=1` = full size around the game window): a PNG of the PC's screen, answered ONLY to a browser on the PC itself (127.0.0.1). For checking the look from a chat through the PC's built-in browser.
+- Claude switched the game window off at 4:12 pm while fixing (it was covering the karaoke).
