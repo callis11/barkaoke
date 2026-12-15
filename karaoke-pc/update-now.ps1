@@ -11,7 +11,13 @@ Say ""
 Say "  UPDATE KARAOKE" Cyan
 Say ""
 $have = Installed
-try { $latest = (Invoke-RestMethod "$base/pc-version.txt?t=$(Get-Date -Format yyyyMMddHHmmss)" -UseBasicParsing -TimeoutSec 20).ToString().Trim() }
+# (read from the exact commit main is at: the plain address can be up to 5 minutes behind a push)
+$from = $base
+try {
+  $sha = "$((Invoke-RestMethod "https://api.github.com/repos/callis11/barkaoke/git/ref/heads/main" -UserAgent "karaoke-pc" -UseBasicParsing -TimeoutSec 20).object.sha)".Trim()
+  if ($sha -match '^[0-9a-f]{40}$') { $from = "https://raw.githubusercontent.com/callis11/barkaoke/$sha/karaoke-pc" }
+} catch { }
+try { $latest = (Invoke-RestMethod "$from/pc-version.txt?t=$(Get-Date -Format yyyyMMddHHmmss)" -UseBasicParsing -TimeoutSec 20).ToString().Trim() }
 catch { $latest = "" }
 Say "  On this PC : version $have"
 if (-not $latest) {

@@ -2710,6 +2710,22 @@ class H(BaseHTTPRequestHandler):
                 out = audio_set(j) if any(k in j for k in ("device", "volume", "step", "mute")) else audio_view()
                 out["eq"] = tune_view()
                 return self.reply(200, out)
+            if u.path == "/api/corner/recipe":                  # how the game window is dressed (see CORNER_RECIPE): this PC only
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self.reply(403, {"error": "only from the PC itself"})
+                with CORNER_LOCK:
+                    if j.get("reset"):
+                        CORNER["recipe"] = None
+                    else:
+                        cur = CORNER["recipe"] if isinstance(CORNER.get("recipe"), dict) else {}
+                        CORNER["recipe"] = dict(cur, **{k: v for k, v in j.items() if k in CORNER_RECIPE})
+                    corner_save()
+                    if os.name == "nt" and CORNER["on"]:
+                        if j.get("reopen"):
+                            corner_open()
+                        else:
+                            corner_place()
+                return self.reply(200, corner_view())
             if u.path == "/api/corner/input":                   # the phone as the mouse, while the game window is big
                 return self.reply(200, corner_input(j))
             if u.path == "/api/corner":                         # the game in the corner: see corner_set
@@ -2800,7 +2816,8 @@ CORNER_SITES = {
     "youtube": ("YouTube", "https://www.youtube.com/"),
 }
 CORNER_SIZES = {"s": 0.25, "m": 0.33, "l": 0.42}         # width, as a share of the screen (16:9 picture)
-CORNER = {"on": False, "site": "yttv", "url": "", "spot": "br", "size": "m", "sound": False, "big": False, "favs": []}
+CORNER = {"on": False, "site": "yttv", "url": "", "spot": "br", "size": "m", "sound": False, "big": False, "favs": [],
+          "recipe": None}
 CORNER_P = None
 CORNER_LOCK = threading.RLock()
 CORNER_MSG = [""]
@@ -2830,7 +2847,8 @@ def corner_view():
     except Exception:
         screen = [1920, 1080]
     return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
-                sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2)
+                sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2,
+                recipe=corner_recipe())
 
 
 def corner_save():
@@ -2901,6 +2919,7 @@ def corner_open():
     CORNER_MSG[0] = ""
     CORNER_WIN.clear()
     CORNER_FIT.clear()
+    CORNER_DONE[0] = None
     log("corner window opened:", corner_url(), "sound" if CORNER.get("sound") else "muted")
 
 
@@ -2939,6 +2958,17 @@ def win_api():
             ("keybd_event", None, [ctypes.c_ubyte, ctypes.c_ubyte, wintypes.DWORD, ctypes.c_size_t])):
         fn = getattr(u, name)
         fn.restype, fn.argtypes = res, args
+    for name, res, args in (("GetForegroundWindow", H, []), ("AttachThreadInput", wintypes.BOOL, [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL])):
+        fn = getattr(u, name)
+        fn.restype, fn.argtypes = res, args
+    u.k32 = ctypes.WinDLL("kernel32")
+    u.k32.GetCurrentThreadId.restype = wintypes.DWORD
+    u.dwm = ctypes.WinDLL("dwmapi")
+    for name, args in (("DwmSetWindowAttribute", [H, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]),
+                       ("DwmGetWindowAttribute", [H, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]),
+                       ("DwmExtendFrameIntoClientArea", [H, ctypes.c_void_p])):
+        fn = getattr(u.dwm, name)
+        fn.restype, fn.argtypes = L, args
     u.gdi = ctypes.WinDLL("gdi32")
     u.gdi.CreateRectRgn.restype, u.gdi.CreateRectRgn.argtypes = ctypes.c_void_p, [I, I, I, I]
     u.ctypes = ctypes
@@ -3050,6 +3080,67 @@ def kiosk_window(wins):
     return max(them, key=lambda w: w["area"]) if them else None
 
 
+# How the window is dressed, as settings rather than code, so it can be tuned on the real PC from afar (a browser on
+# the PC itself: POST /api/corner/recipe) without sending a new version each time:
+#   dwm      [[attribute, value], ...] for DwmSetWindowAttribute. v129 on the real PC: the cut took Edge's own drawing
+#            away, but WINDOWS still painted the title bar's background and a border around the window, outside the
+#            cut. 2=1 switches Windows' frame drawing off for the window, 33=1 square corners, 34=0xFFFFFFFE no border.
+#   margins  [left, right, top, bottom] for DwmExtendFrameIntoClientArea (None = leave it)
+#   strip    take the title-bar and resize-border styles off the window
+#   cut      cut the window to the web page inside it
+#   pad      [left, top, right, bottom] more pixels to cut off the page itself
+#   refocus  give the keyboard back to the TV page when the game window has it (else Windows shows its taskbar on
+#            the TV: seen in 129's first look)
+CORNER_RECIPE = {"dwm": [[2, 1], [33, 1], [34, 0xFFFFFFFE]], "margins": None, "strip": False, "cut": True,
+                 "pad": [0, 0, 0, 0], "refocus": True}
+CORNER_DONE = [None]                                     # the (window, recipe) that was last dressed
+CORNER_DWM = []                                          # what Windows answered to each "dwm" line (0 = fine)
+
+
+def corner_recipe():
+    r = dict(CORNER_RECIPE)
+    if isinstance(CORNER.get("recipe"), dict):
+        r.update({k: v for k, v in CORNER["recipe"].items() if k in CORNER_RECIPE})
+    return r
+
+
+def to_front(hwnd):
+    """Give a window the keyboard (Windows only lets the program in front do that, so borrow its say-so)."""
+    u = win_api()
+    fg = u.GetForegroundWindow()
+    if fg == hwnd:
+        return True
+    me = u.k32.GetCurrentThreadId()
+    other = u.GetWindowThreadProcessId(fg, None) if fg else 0
+    if other and other != me:
+        u.AttachThreadInput(me, other, True)
+    ok = bool(u.SetForegroundWindow(hwnd))
+    if other and other != me:
+        u.AttachThreadInput(me, other, False)
+    return ok
+
+
+def corner_dress(hwnd, rec):
+    """The once-per-window part of the recipe (Windows' frame drawing, styles). Answers what Windows said."""
+    u = win_api()
+    ctypes = u.ctypes
+    out = []
+    for attr, val in rec.get("dwm") or []:
+        v = ctypes.c_uint(int(val) & 0xFFFFFFFF)
+        out.append([int(attr), u.dwm.DwmSetWindowAttribute(hwnd, int(attr), ctypes.byref(v), 4) & 0xFFFFFFFF])
+    if rec.get("margins") is not None:
+        m = (ctypes.c_int * 4)(*[int(x) for x in rec["margins"]])
+        out.append(["margins", u.dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(m)) & 0xFFFFFFFF])
+    if rec.get("strip"):
+        style = u.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF
+        new = style & ~(0x00C00000 | 0x00040000) & 0xFFFFFFFF
+        if new != style:
+            u.SetWindowLongW(hwnd, -16, new - (1 << 32) if new & 0x80000000 else new)
+            u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)   # just "the frame changed"
+            out.append(["strip", 0])
+    return out
+
+
 def corner_place(activate=False):
     """The picture into its corner (or big in the middle), cut to the web page, on top of the TV page. Only touches
     the window when something is off, so it can run every couple of seconds. True = the window was found."""
@@ -3080,6 +3171,11 @@ def corner_place(activate=False):
     if u.IsIconic(hwnd):
         u.ShowWindow(hwnd, 4)                              # it was minimised: show it again, without taking the keyboard
         d["restored"] = True
+    rec = corner_recipe()
+    key = (hwnd, json.dumps(rec, sort_keys=True))
+    if CORNER_DONE[0] != key:
+        CORNER_DONE[0] = key
+        CORNER_DWM[:] = corner_dress(hwnd, rec)
     x, y, w, h = corner_rect()
     ask = (w, h)
     fit = CORNER_FIT.get(ask)                              # the browser wouldn't take this size: what it gave instead
@@ -3091,7 +3187,8 @@ def corner_place(activate=False):
         ins = (cr[0] - wr[0], cr[1] - wr[1], wr[2] - cr[2], wr[3] - cr[3])
         if not (0 <= ins[0] <= 40 and 0 <= ins[1] <= 300 and 0 <= ins[2] <= 40 and 0 <= ins[3] <= 40):
             ins = None
-    il, it, ir, ib = ins or (0, 0, 0, 0)
+    pad = [int(v) for v in (rec.get("pad") or [0, 0, 0, 0])][:4] if ins else [0, 0, 0, 0]
+    il, it, ir, ib = [a + b for a, b in zip(ins or (0, 0, 0, 0), pad)]
     pic = (wr[0] + il, wr[1] + it, wr[2] - wr[0] - il - ir, wr[3] - wr[1] - it - ib)      # where the picture is now
     top = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
     was_above = not kiosk or order.index(hwnd) < order.index(kiosk["hwnd"])
@@ -3127,7 +3224,7 @@ def corner_place(activate=False):
     # cut the window to the web page (or take the cut away when the page inside can't be found)
     box = wintypes.RECT()
     has = u.GetWindowRgnBox(hwnd, ctypes.byref(box)) not in (0, None)
-    if ins:
+    if ins and rec.get("cut"):
         cut = (il, it, wr[2] - wr[0] - ir, wr[3] - wr[1] - ib)
         if not has or (box.left, box.top, box.right, box.bottom) != cut:
             u.SetWindowRgn(hwnd, u.gdi.CreateRectRgn(*cut), True)
@@ -3137,6 +3234,13 @@ def corner_place(activate=False):
         d["cut"] = None
     d["pic"] = [wr[0] + il, wr[1] + it, wr[2] - wr[0] - il - ir, wr[3] - wr[1] - it - ib]
     d["fit"] = list(CORNER_FIT[ask]) if ask in CORNER_FIT else None
+    if rec.get("refocus") and kiosk and not CORNER.get("big") and not activate and u.GetForegroundWindow() == hwnd:
+        d["refocus"] = to_front(kiosk["hwnd"])             # the TV page gets the keyboard back (and the taskbar goes away)
+    efb = wintypes.RECT()
+    u.dwm.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(efb), 16)
+    d.update(win=list(wr), frame=[efb.left, efb.top, efb.right, efb.bottom], dwm=list(CORNER_DWM), rgn=bool(has or d.get("cut")),
+             style="%08X" % (u.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF), ex="%08X" % (u.GetWindowLongW(hwnd, -20) & 0xFFFFFFFF),
+             front=u.GetForegroundWindow() == hwnd)
     d["above"] = above()
     d["top"] = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
     if any(d.get(k) != CORNER_WIN.get(k) for k in ("above", "found", "pic", "ins")) or d.get("err"):

@@ -15,17 +15,19 @@ $log = Join-Path $dir "update.log"
 
 # ---- 1. the home ----
 $base = "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc"
+# Everything is read from the exact commit main is at: the plain address above can hand out a copy that is up to
+# 5 minutes old after a push (Dec 15, 2026: a new number arrived with the old player). If GitHub won't say which
+# commit that is (offline, asked too often), the plain address is used like before.
+$from = $base
 try {
-  $remote = (Invoke-RestMethod "$base/pc-version.txt?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 20).ToString().Trim()
+  $sha = "$((Invoke-RestMethod "https://api.github.com/repos/callis11/barkaoke/git/ref/heads/main" -UserAgent "karaoke-pc" -UseBasicParsing -TimeoutSec 20).object.sha)".Trim()
+  if ($sha -match '^[0-9a-f]{40}$') { $from = "https://raw.githubusercontent.com/callis11/barkaoke/$sha/karaoke-pc" }
+} catch { }
+try {
+  $remote = (Invoke-RestMethod "$from/pc-version.txt?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 20).ToString().Trim()
   $vfile  = Join-Path $dir "version.txt"
   $local  = if (Test-Path $vfile) { (Get-Content $vfile -Raw).Trim() } else { "" }
   if ($remote -and $remote -ne $local) {
-    # apply.ps1 from the exact commit main is at: the plain address can hand out a 5-minute-old copy (Dec 15, 2026)
-    $from = $base
-    try {
-      $sha = "$((Invoke-RestMethod "https://api.github.com/repos/callis11/barkaoke/git/ref/heads/main" -UserAgent "karaoke-pc" -UseBasicParsing -TimeoutSec 20).object.sha)".Trim()
-      if ($sha -match '^[0-9a-f]{40}$') { $from = "https://raw.githubusercontent.com/callis11/barkaoke/$sha/karaoke-pc" }
-    } catch { }
     $apply = Invoke-RestMethod "$from/apply.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 30
     Add-Content $log "$(Get-Date -Format s) applying version $remote"
     $out = & ([scriptblock]::Create($apply)) *>&1 | Out-String
