@@ -20,7 +20,13 @@ try {
   $vfile  = Join-Path $dir "version.txt"
   $local  = if (Test-Path $vfile) { (Get-Content $vfile -Raw).Trim() } else { "" }
   if ($remote -and $remote -ne $local) {
-    $apply = Invoke-RestMethod "$base/apply.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 30
+    # apply.ps1 from the exact commit main is at: the plain address can hand out a 5-minute-old copy (Dec 15, 2026)
+    $from = $base
+    try {
+      $sha = "$((Invoke-RestMethod "https://api.github.com/repos/callis11/barkaoke/git/ref/heads/main" -UserAgent "karaoke-pc" -UseBasicParsing -TimeoutSec 20).object.sha)".Trim()
+      if ($sha -match '^[0-9a-f]{40}$') { $from = "https://raw.githubusercontent.com/callis11/barkaoke/$sha/karaoke-pc" }
+    } catch { }
+    $apply = Invoke-RestMethod "$from/apply.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 30
     Add-Content $log "$(Get-Date -Format s) applying version $remote"
     $out = & ([scriptblock]::Create($apply)) *>&1 | Out-String
     Add-Content $log $out

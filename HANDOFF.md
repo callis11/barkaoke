@@ -1155,3 +1155,9 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - "win" in `/api/corner` now has: ins (how far the page sits inside the window), was.pic / pic / want (the picture's place), cut, fit, above, top, tied.
 - New `GET /api/corner/shot` (`?zoom=1` = full size around the game window): a PNG of the PC's screen, answered ONLY to a browser on the PC itself (127.0.0.1). For checking the look from a chat through the PC's built-in browser.
 - Claude switched the game window off at 4:12 pm while fixing (it was covering the karaoke).
+
+## The PC got a stale file under a new number (Dec 15, 4:20 pm) — READ THIS before pushing a PC update
+- v128 was pushed at 4:16 pm and installed at 4:17 (Update Karaoke). The PC then said "128" but was still running 127's barkaoke.py: `raw.githubusercontent.com/.../main/...` hands out the OLD copy of a file for up to 5 minutes after a push, and the `?t=` on the address does not stop it. Because the number already says 128, the PC never asks again.
+- Fixed from the next update on: apply.ps1 asks GitHub which commit main is at (`api.github.com/repos/callis11/barkaoke/git/ref/heads/main`) and takes every file of this repo from that commit (`$REF`); sync.ps1 fetches apply.ps1 the same way. Falls back to main if GitHub won't answer.
+- `/api/info` now has `"code"`: the first 10 of the sha1 of the barkaoke.py that is really running. Compare with `sha1sum karaoke-pc/barkaoke.py | cut -c1-10` to be sure an update truly arrived.
+- Until both PCs have run this apply.ps1 once: push the code FIRST, wait 6 minutes, and only then bump pc-version.txt (done that way for 129).

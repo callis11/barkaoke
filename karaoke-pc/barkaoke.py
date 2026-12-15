@@ -38,6 +38,12 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+try:                                                  # which exact barkaoke.py this is (the first 10 of its sha1; compare: sha1sum
+    import hashlib                                    # karaoke-pc/barkaoke.py). The version number alone can lie: on Dec 15, 2026
+    with open(os.path.abspath(__file__), "rb") as _f:     # GitHub handed the PC a 5-minute-old file under a new number.
+        CODE_ID = hashlib.sha1(_f.read()).hexdigest()[:10]
+except Exception:
+    CODE_ID = ""
 CFG = {
     "port": 5555,                                              # same port PiKaraoke used: the ticker already points here
     "songs": os.path.join(os.path.expanduser("~"), "karaoke-songs"),
@@ -2606,7 +2612,7 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, out)
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in lib_items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
-            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
                                     "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
                                     "mend_left": sum(1 for y, v in lib_items() if not v.get("channel") and not v.get("mend")),   # rebuilt songs still waiting for their details
                                     "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is

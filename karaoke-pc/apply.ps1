@@ -40,6 +40,17 @@ if ($busy) {
 }
 Remove-Item $waitFile -Force -ErrorAction SilentlyContinue
 
+# ---- every file comes from one exact commit, never a stale copy (Dec 15, 2026) ----
+# raw.githubusercontent.com keeps handing out the OLD copy of a file for up to 5 minutes after a push, and the "?t="
+# on the address doesn't stop that: version 128 went in 2 minutes after it was pushed and the PC got 127's player with
+# 128's number on it. A file asked for by its commit's id is never stale. So: ask GitHub which commit main is at, and
+# take every file of this home from that commit. If GitHub won't say (offline, asked too often), it is main as before.
+$REF = "main"
+try {
+  $sha = "$((Invoke-RestMethod "https://api.github.com/repos/callis11/barkaoke/git/ref/heads/main" -UserAgent "karaoke-pc" -UseBasicParsing -TimeoutSec 20).object.sha)".Trim()
+  if ($sha -match '^[0-9a-f]{40}$') { $REF = $sha }
+} catch { }
+Write-Host "apply: this home's files come from $REF"
 function Get-File($url, $out) {   # a file that's in use is skipped (logged), never stops the whole update
   Write-Host "download $url"
   try { Invoke-WebRequest $url -OutFile $out -UseBasicParsing -ErrorAction Stop }
@@ -50,7 +61,7 @@ Write-Host "apply: the 15-minute update check (sync.ps1) is this home's (home: c
 # file is only put in place when it can be read, names this home and has no mistake PowerShell can see; the one
 # that was there on the day of the move is kept as sync-before-move.ps1.
 try {
-  $newSync = "$(Invoke-RestMethod "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/sync.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 30)"
+  $newSync = "$(Invoke-RestMethod "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/sync.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 30)"
   $syncMistakes = $null
   $syncTokens = $null
   [void][System.Management.Automation.Language.Parser]::ParseInput($newSync, [ref]$syncTokens, [ref]$syncMistakes)
@@ -171,7 +182,7 @@ if ($needVoice) {
   & $py -m pip install --quiet demucs==4.0.1 transformers==4.46.3 numpy 2>&1 | Out-String | Write-Host
   & $py -c "import torch, demucs, transformers; print('voice timing: installed, torch', torch.__version__)" 2>&1 | Out-String | Write-Host
 }
-Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/voicealign.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\voicealign.py"
+Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/voicealign.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\voicealign.py"
 
 Write-Host "apply: fast voice timing (the same job in seconds: a lighter separator and a model made for sung lyrics)"
 # two small packages (how words are said) and about 200 MB of models from GitHub, one time. If any of it fails the word
@@ -182,11 +193,11 @@ if ($needFast) {
   & $py -m pip install --quiet cmudict==1.1.3 2>&1 | Out-String | Write-Host
   & $py -m pip install --quiet --no-deps g2p_en==2.1.0 2>&1 | Out-String | Write-Host
 }
-Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/fastvoice.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\fastvoice.py"
+Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/fastvoice.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\fastvoice.py"
 if (-not $small) { & $py "$K\fastvoice.py" --fetch "$K\models" 2>&1 | Out-String | Write-Host }
 
 Write-Host "apply: word finder"
-Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/wordfinder.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\wordfinder.py"
+Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/wordfinder.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\wordfinder.py"
 @{ ffmpeg = "$($ff.FullName)"; tesseract = $tess } | ConvertTo-Json | Set-Content "$K\wordfinder.json" -Encoding ASCII
 $arg = '/c ""' + $py + '" "' + "$K\wordfinder.py" + '" >> "' + "$K\wordfinder.log" + '" 2>&1"'
 $act = New-ScheduledTaskAction -Execute "cmd.exe" -Argument $arg -WorkingDirectory $K
@@ -249,8 +260,8 @@ $P = "$K\player"
 New-Item -ItemType Directory -Force $P | Out-Null
 icacls "$P" /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null
 foreach ($f in @("barkaoke.py", "tv.html")) {
-  Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$P\$f" }
-try { (Invoke-RestMethod "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/pc-version.txt?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 20).ToString().Trim() |
+  Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$P\$f" }
+try { (Invoke-RestMethod "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/pc-version.txt?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 20).ToString().Trim() |
   Set-Content "$P\version.txt" -Encoding ASCII } catch {}   # shown small in the TV's corner
 @{ ffmpeg = "$($ff.FullName)"; ytdlp = "$BIN\yt-dlp.exe" } | ConvertTo-Json | Set-Content "$P\barkaoke.json" -Encoding ASCII
 $plaunch = @"
@@ -286,7 +297,7 @@ foreach ($f in @("BarlowCondensed-Bold.ttf", "Oswald-SemiBold.ttf")) {
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*--standin*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 # (the firewall rules for the front door, 80, and these pages, 8080, are made with the others at the top)
 Write-Host "apply: Update Karaoke button on the desktop"
-Get-File "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/update-now.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\update-now.ps1"
+Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/update-now.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\update-now.ps1"
 try {
   $lnk = "C:\Users\Public\Desktop\Update Karaoke.lnk"
   $sh = New-Object -ComObject WScript.Shell
