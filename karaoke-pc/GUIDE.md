@@ -123,10 +123,25 @@
 - **yt-dlp** (the YouTube downloader): updated every Sunday at 5 am. YouTube changes often; if searches stop working, this update is the fix.
 - Windows 10 no longer gets security fixes, so use this PC for karaoke only. Don't browse the web on it, and don't forward router ports to it.
 
+## 6b. Sound tune (the PC's equalizer, version 124)
+- The karaoke PC runs every song it plays through an equalizer before the sound leaves the PC. It is **on** in the
+  basement, set to: the deep rumble under **80 Hz** taken out, **bass -3 dB**, voice and treble untouched. That rumble
+  is what a small amp runs out of power on first, and running out of power is the static.
+- It plays about **3 dB quieter** at the same volume number (room for the peaks). Turn it up to match.
+- **It covers:** karaoke versions, sing-alongs and the open mic. **It does not cover:** the PC's Spotify, the TV's own
+  sound, Bluetooth, or the mics (they go straight into the amp).
+- **App:** Music tab > Karaoke PC > **🎚️ Sound tune**. On / Off (plain), Bass, Voice and Treble a dB a tap, and where
+  the rumble cut sits (Off, 60, 80, 100, 120). **↩️ Back to the settings worked out for the bar** undoes any changes.
+- A travelling player (Karaoke Go) starts with it **off**: nobody knows its speakers yet. Switch it on there if wanted.
+- Check: `http://karaoke.local:5555/api/audio` shows `eq`; `tv` says `on` while the TV screen is open and using it.
+- **The small Polk speaker under the TV** needs its own fix as well (it can't play bass at all): a 100 µF
+  non-polarized capacitor in its red wire, or two end to end for a stronger cut. See HANDOFF.md, version 124.
+
 ## 7. If something goes wrong
 - **"Can't reach the karaoke PC" in the app:** check the PC is on and the address in Karaoke PC settings. Try the IP address instead of `karaoke.local`.
 - **No sound:** amp switch on the mic input? Receiver on? Windows default device still Speakers/Headphones?
 - **Distorted sound:** lower the Windows volume, then use the slider.
+- **Static or break-up when it's loud:** see "Sound tune" below. Tap **Off (plain)** in the app's Sound tune card if the tune itself ever makes the sound worse.
 - **The karaoke screen didn't start at boot:** check Task Scheduler has "Bar Karaoke player"; log: `C:\ProgramData\karaoke\player\player.log`. Add the HDMI dummy plug if the TV was off.
 - **Video stutters:** tell me; the player can download a smaller size (it uses 720p).
 - Not tested on the Z83-V yet. Tell me where any step differs.

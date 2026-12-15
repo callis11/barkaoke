@@ -1316,7 +1316,7 @@ def tv_state():
         if now and now.get("open_mic") and nxt and STATE["queue"][0]["status"] == "ready":
             nxt[0]["words_wait"] = words_pending(STATE["queue"][0])   # (the TV's banner: "lining up the words")
         st = {"seq": STATE["seq"], "volume": STATE["volume"], "next": nxt, "cmd": STATE.get("cmd"),
-              "now": None, "phase": "idle"}
+              "now": None, "phase": "idle", "tune": tune_now()}
         if now:
             st["now"] = public(now)
             st["phase"] = now.get("phase", "intro")
@@ -1657,6 +1657,99 @@ def audio_set(j):
     if err:
         out["error"] = err
     return out
+
+
+# ---------------- the sound tune: an equalizer on what the player plays ----------------
+# Andrew, Dec 14 2026 (the small speaker under the TV broke up into static when the music was turned up): "Would
+# adding a equalizer to the pc that could be adjusted help with all the speakers" ... "Can't you do this? ...
+# figure out all the settings". So the TV page (tv.html, "the sound tune") runs every song's sound through four
+# filters before it leaves the PC, and the settings below ride along with what the page asks for twice a second:
+#   cut     the deep rumble under this many Hz is taken away, 24 dB an octave (0 = leave it). The basement's amp
+#           is a small wall-plate one on a 12 V supply and its speakers can't play that low anyway: the rumble
+#           only uses up the amp's power, and that is what makes it break up when it's loud.
+#   bass    a shelf under 200 Hz, in dB (minus = less boom)
+#   voice   a wide rise or dip around 2.5 kHz, where the words are understood
+#   treble  a shelf above 6 kHz
+# TUNE_BAR is what was worked out for the basement: cut at 80 Hz (the usual place for small speakers) and 3 dB
+# less bass, nothing turned UP. A travelling player starts flat (off): nobody knows its speakers yet.
+# It covers only what the PLAYER plays (karaoke, sing-alongs, the open mic). Not this PC's Spotify, not the mics
+# (they go straight into the amp), not the TV's own sound. Changed with /api/audio: {"eq": {...}}.
+TUNE_FILE = os.path.join(CFG["songs"], "sound_tune.json")
+TUNE_BAR = {"cut": 80, "bass": -3.0, "voice": 0.0, "treble": 0.0}
+TUNE_RANGE = {"cut": (40, 200), "bass": (-12.0, 6.0), "voice": (-12.0, 6.0), "treble": (-12.0, 6.0)}
+TUNE = dict(TUNE_BAR, on=not HOME)
+
+
+def tune_clean(j, base=None):
+    """The settings in j that make sense, on top of base: numbers kept inside their range ("cut" 0 = no cut)."""
+    out = dict(base or {})
+    if "on" in j:
+        out["on"] = bool(j["on"])
+    for k, (lo, hi) in TUNE_RANGE.items():
+        if k not in j:
+            continue
+        try:
+            x = float(j[k])
+        except (TypeError, ValueError):
+            continue
+        if x != x:                                               # not a number
+            continue
+        if k == "cut":
+            out[k] = 0 if x < 1 else int(round(max(lo, min(hi, x))))
+        else:
+            out[k] = round(max(lo, min(hi, x)) * 2) / 2.0         # half-dB steps
+    return out
+
+
+try:
+    with open(TUNE_FILE, encoding="utf-8") as f:
+        TUNE = tune_clean(json.load(f), TUNE)
+except Exception:
+    pass
+
+
+def tune_now():
+    """What the TV page gets with every tick."""
+    return {k: TUNE[k] for k in ("on", "cut", "bass", "voice", "treble")}
+
+
+def tune_view():
+    """For the phone app: the settings now, the worked-out ones ("bar"), whether they're the same ("tuned"), and
+    what the TV page says it's doing with them ("tv": on / flat / off / wait (the browser hasn't let the sound
+    engine start) / none (no sound engine in this browser) / err: ... / "" = no TV page open)."""
+    with LOCK:
+        p = STATE["player"]
+        tv = str(p.get("tune") or "") if time.time() - float(p.get("at") or 0) < 5 else ""
+    out = tune_now()
+    out.update(bar=dict(TUNE_BAR), tuned=all(TUNE[k] == TUNE_BAR[k] for k in TUNE_BAR), tv=tv,
+               trim=tune_trim(TUNE), range={k: list(v) for k, v in TUNE_RANGE.items()})
+    return out
+
+
+def tune_trim(t):
+    """How many dB the page turns the whole thing down while the tune is on: 3 for the low cut (taking the bottom
+    out of a song mastered right up to full level can push its peaks OVER full level, and that would be a new
+    crackle), plus whatever the biggest boost is, so nothing is ever louder than the file."""
+    if not t.get("on"):
+        return 0.0
+    return (3.0 if t.get("cut") else 0.0) + max(0.0, float(t.get("bass") or 0), float(t.get("voice") or 0), float(t.get("treble") or 0))
+
+
+def tune_set(j):
+    """{"on": true/false}, any of {"cut", "bass", "voice", "treble"}, or {"reset": true} = back to the worked-out
+    settings, switched on. Saved, and the TV page follows within half a second."""
+    global TUNE
+    if not isinstance(j, dict):
+        return
+    new = tune_clean(j, dict(TUNE_BAR, on=True) if j.get("reset") else TUNE)
+    if new != TUNE:
+        TUNE = new
+        log("sound tune:", json.dumps(tune_now()))
+        try:
+            with open(TUNE_FILE, "w", encoding="utf-8") as f:
+                json.dump(TUNE, f)
+        except OSError:
+            pass
 
 
 def file_secs(path):
@@ -2530,8 +2623,10 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, DL.status())
         if u.path == "/api/open_mic":                           # the open mic: on/off, which genre, songs a genre
             return self.reply(200, om_view())
-        if u.path == "/api/audio":                              # this PC's sound: outputs plugged in, which one, how loud
-            return self.reply(200, audio_view())
+        if u.path == "/api/audio":                              # this PC's sound: outputs plugged in, which one, how loud,
+            out = audio_view()                                  # and the sound tune ("eq")
+            out["eq"] = tune_view()
+            return self.reply(200, out)
         if u.path == "/api/alts":
             try:
                 return self.reply(200, alts((q.get("id") or [""])[0]))
@@ -2563,6 +2658,7 @@ class H(BaseHTTPRequestHandler):
                     p = STATE["player"]
                     p.update(pos=float(j.get("pos") or 0), paused=bool(j.get("paused")), at=time.time(),
                              id=j.get("id"), dur=float(j.get("dur") or 0))
+                    p["tune"] = str(j.get("tune") or "")[:80]    # the sound tune on the TV page: on / flat / off / wait / ...
                     now = STATE["now"]
                     if j.get("ended") and now and j.get("id") == now["id"]:
                         advance()
@@ -2587,7 +2683,11 @@ class H(BaseHTTPRequestHandler):
                 e = swap(j.get("id"), j.get("yt"), j.get("title") or "", j.get("channel", ""), int(j.get("dur") or 0))
                 return self.reply(200, {"ok": True, "entry": public(e)})
             if u.path == "/api/audio":                          # {"device": id} / {"volume": 0-100} / {"step": +1/-1} / {"mute": bool}
-                return self.reply(200, audio_set(j))
+                if "eq" in j:                                   # / {"eq": {"on", "cut", "bass", "voice", "treble", "reset"}}
+                    tune_set(j["eq"])
+                out = audio_set(j) if any(k in j for k in ("device", "volume", "step", "mute")) else audio_view()
+                out["eq"] = tune_view()
+                return self.reply(200, out)
             if u.path == "/api/open_mic":                       # {"on": true/false, "genres": [] (any) / ["newcountry", "rock"...]}
                 with LOCK:
                     if "on" in j:

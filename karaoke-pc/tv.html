@@ -334,14 +334,63 @@ setInterval(drawWords, 50);
 v.onended = () => { ended = true; };
 v.onerror = () => { err = (v.error && v.error.message) || "can't play this file"; };
 
+// ---- the sound tune: this PC's equalizer (see "the sound tune" in barkaoke.py; the settings come with every tick) ----
+// The song's sound goes through a low cut (two 12 dB filters that make one smooth 24 dB one), then bass, voice and
+// treble, then a small turn-down so nothing comes out louder than the file. Careful by design:
+//  - the video's own sound is left alone until the tune is ON and the browser's sound engine is really running, so
+//    a browser that won't start it (or has none) plays exactly as it always did;
+//  - the filters are built and joined up BEFORE the video is plugged into them;
+//  - switched off = wired straight through at once, and the page starts fresh (plain sound) when nothing is playing.
+const TUNE = {ctx: null, src: null, n: null, key: "", state: "off"};
+function tune(e) {
+  try {
+    if (!e) return;
+    if (!TUNE.src) {
+      if (!e.on) { TUNE.state = "off"; return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { TUNE.state = "none"; return; }
+      if (!TUNE.ctx) { try { TUNE.ctx = new AC({latencyHint: "playback"}); } catch (x) { TUNE.ctx = new AC(); } }   // the roomier setting: steadier
+                                                                // while the PC is busy lining up words (a few hundredths of a second later, not seen)
+      const c = TUNE.ctx;
+      if (c.state !== "running") { TUNE.state = "wait"; c.resume().catch(() => {}); return; }
+      const f = t => { const b = c.createBiquadFilter(); b.type = t; return b; };
+      const n = {hp1: f("highpass"), hp2: f("highpass"), bass: f("lowshelf"), voice: f("peaking"), treble: f("highshelf"), out: c.createGain()};
+      n.hp1.Q.value = -5.333; n.hp2.Q.value = 2.323;            // (a high-pass's Q is in dB here: 0.541 and 1.307 = Butterworth)
+      n.bass.frequency.value = 200; n.voice.frequency.value = 2500; n.voice.Q.value = 0.9; n.treble.frequency.value = 6000;
+      n.hp1.connect(n.hp2); n.hp2.connect(n.bass); n.bass.connect(n.voice); n.voice.connect(n.treble); n.treble.connect(n.out);
+      n.out.connect(c.destination);
+      TUNE.n = n; TUNE.key = "";
+      const s = c.createMediaElementSource(v);                  // from here on the video's sound comes out through this
+      try { s.connect(c.destination); } catch (x) {}            // straight through first: never a moment with no sound
+      TUNE.src = s;
+    }
+    const c = TUNE.ctx, n = TUNE.n;
+    if (c.state !== "running") c.resume().catch(() => {});
+    const key = [e.on, e.cut, e.bass, e.voice, e.treble].join("|");
+    if (key !== TUNE.key) {
+      const t = c.currentTime, set = (p, x) => { try { p.cancelScheduledValues(t); p.setTargetAtTime(x, t, 0.02); } catch (x2) { p.value = x; } };
+      if (e.cut > 0) { set(n.hp1.frequency, e.cut); set(n.hp2.frequency, e.cut); }
+      set(n.bass.gain, +e.bass || 0); set(n.voice.gain, +e.voice || 0); set(n.treble.gain, +e.treble || 0);
+      const down = (e.cut > 0 ? 3 : 0) + Math.max(0, +e.bass || 0, +e.voice || 0, +e.treble || 0);
+      set(n.out.gain, Math.pow(10, -down / 20));
+      try { TUNE.src.disconnect(); } catch (x) {}
+      try { TUNE.src.connect(!e.on ? c.destination : e.cut > 0 ? n.hp1 : n.bass); }
+      catch (x) { TUNE.src.connect(c.destination); throw x; }
+      TUNE.key = key;
+    }
+    TUNE.state = c.state !== "running" ? "wait" : e.on ? "on" : "flat";
+    if (!e.on && !cur && v.paused) location.reload();           // off and nothing playing: back to the plain page
+  } catch (ex) { TUNE.state = "err: " + String(ex).slice(0, 60); }
+}
+
 async function tick() {
   const body = {id: cur, pos: v.currentTime || 0, paused: v.paused, dur: v.duration || 0,
-                ended, error: err, seeked, cmd_done: cmdDone};
+                ended, error: err, seeked, cmd_done: cmdDone, tune: TUNE.state};
   try {
     const st = await (await fetch("/api/player", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
     if (ended || err) { ended = false; err = null; cur = null; src = ""; }
     seeked = false;
-    play(st); show(st); wordsFor(st);
+    play(st); show(st); wordsFor(st); tune(st.tune);
   } catch (e) {}
 }
 setInterval(tick, 500); tick();
