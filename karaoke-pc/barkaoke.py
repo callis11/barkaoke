@@ -1582,6 +1582,8 @@ def audio_kind(name):
         return "bt"
     if re.search(r"usb", n):
         return "usb"
+    if "intel sst" in n or "smart sound" in n:                # small Atom PCs (Karaoke Go): one output that can be the
+        return ""                                              # jack or HDMI, Windows doesn't say which (Dec 14)
     if re.search(r"speaker|headphone|headset|realtek|conexant|line out|analog|high definition audio", n):
         return "jack"
     return ""
@@ -1611,9 +1613,14 @@ def audio_view():
         cur = AU.GetSpeakers()
         cur_id = cur.id if cur else ""
         devs = []
-        for d in AU.GetAllDevices(EDataFlow.eRender.value, DEVICE_STATE.ACTIVE.value):
+        # plugged in, and also the ones Windows knows but says are unplugged (shown greyed, so it's clear an HDMI
+        # output exists but Windows doesn't see a TV on it: Andrew, Dec 14, Karaoke Go only showed the jack)
+        for d in AU.GetAllDevices(EDataFlow.eRender.value, DEVICE_STATE.ACTIVE.value | DEVICE_STATE.UNPLUGGED.value):
             name = str(d.FriendlyName or "Sound output")
-            devs.append({"id": d.id, "name": name, "kind": audio_kind(name), "on": d.id == cur_id})
+            st = getattr(d, "state", None)
+            plugged = getattr(st, "value", st) in (None, 1) or "active" in str(st).lower()
+            devs.append({"id": d.id, "name": name, "kind": audio_kind(name), "on": d.id == cur_id, "plugged": bool(plugged)})
+        devs.sort(key=lambda x: not x["plugged"])
         vol = muted = None
         if cur:
             ev = cur.EndpointVolume
