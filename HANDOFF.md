@@ -1131,3 +1131,10 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - Live checks via the built-in browser on Andrew's laptop (karaoke.local:5555 / :5556, 192.168.5.0); karaoke.local asks approval each time.
 - No force-push (blocked). Andrew types passwords himself. Never forward router ports.
 - The claude.ai project is full: put new notes here in the repo.
+
+## v126: the game in the corner (Dec 15)
+- Andrew: "Picture in Picture of YouTube tv or prime video or Netflix ... small picture of the game in the corner". The TV can only show one input, so the PC shows the game itself: a second Edge window (`--app`, its own profile `corner-browser` so sign-ins stay) with its frame removed, kept TOPMOST over the kiosk TV page in a corner.
+- barkaoke.py: `CORNER` (saved in corner.json), `CORNER_SITES` (YouTube TV, ESPN, Prime, Netflix, Peacock, YouTube), `corner_open/kill/rect/hwnd/place/set/view`, `corner_loop` (re-places every 4 s, reopens if closed while on). Routes GET/POST `/api/corner` {on, site, url (https only), spot tl/tr/bl/br, size s/m/l, sound, big}.
+- Sound: muted with `--mute-audio` unless "Game sound" is on; changing sound/site/link reopens the window. "big" puts it 70% wide in the middle and brings it forward so Andrew can sign in / pick the game with the PC's mouse and keyboard (Claude never handles the sign-in).
+- Ticker: action `pc_corner` passes through; the owner app's Music tab has the "📺 Game in the corner" card (karaoke / music-video modes, not on Karaoke Go).
+- Not yet seen on the real PC: that the window is found by its process id (Edge started fresh with its own profile) and stays above the kiosk.
