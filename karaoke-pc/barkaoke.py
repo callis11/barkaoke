@@ -2831,6 +2831,8 @@ try:
     CORNER["big"] = False
     if not isinstance(CORNER.get("favs"), list):
         CORNER["favs"] = []
+    if CORNER.get("recipe") == {"dwm": [[2, 1], [38, 1], [33, 1], [34, 0xFFFFFFFE]]}:
+        CORNER["recipe"] = None                          # (the basement PC's try-out of Dec 15: it is the standard one now)
 except Exception:
     pass
 
@@ -3084,14 +3086,18 @@ def kiosk_window(wins):
 # the PC itself: POST /api/corner/recipe) without sending a new version each time:
 #   dwm      [[attribute, value], ...] for DwmSetWindowAttribute. v129 on the real PC: the cut took Edge's own drawing
 #            away, but WINDOWS still painted the title bar's background and a border around the window, outside the
-#            cut. 2=1 switches Windows' frame drawing off for the window, 33=1 square corners, 34=0xFFFFFFFE no border.
+#            cut. Worked out on the real PC (Dec 15, v130, looking at /api/corner/shot after each try):
+#              2=1   Windows' own frame drawing off for this window (without it a pale title strip stays on top)
+#              38=1  no backdrop behind the window (without it the WHOLE window rectangle is painted pale)
+#              33=1  square corners, 34=0xFFFFFFFE no border line
+#            All four together give a clean picture with nothing around it.
 #   margins  [left, right, top, bottom] for DwmExtendFrameIntoClientArea (None = leave it)
 #   strip    take the title-bar and resize-border styles off the window
 #   cut      cut the window to the web page inside it
 #   pad      [left, top, right, bottom] more pixels to cut off the page itself
 #   refocus  give the keyboard back to the TV page when the game window has it (else Windows shows its taskbar on
 #            the TV: seen in 129's first look)
-CORNER_RECIPE = {"dwm": [[2, 1], [33, 1], [34, 0xFFFFFFFE]], "margins": None, "strip": False, "cut": True,
+CORNER_RECIPE = {"dwm": [[2, 1], [38, 1], [33, 1], [34, 0xFFFFFFFE]], "margins": None, "strip": False, "cut": True,
                  "pad": [0, 0, 0, 0], "refocus": True}
 CORNER_DONE = [None]                                     # the (window, recipe) that was last dressed
 CORNER_DWM = []                                          # what Windows answered to each "dwm" line (0 = fine)
