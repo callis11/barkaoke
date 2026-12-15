@@ -74,6 +74,22 @@
   .tvstrip .g small { font-size:1.2vw; font-weight:600; color:var(--dim); }
   .tvstrip .g .live { color:#ff5a5a; font-size:1.1vw; letter-spacing:.15em; }
   .tvstrip.hidden, .tvalert.hidden, .tvnext.hidden { opacity:0; }
+  /* the game in the corner: the PC keeps a small window (YouTube TV, a game) on top of this page, and this page's own
+     cards step out from under it. --gl / --gt / --gr / --gb are the picture's left / top / right / bottom edges, in vw
+     from the left and from the top (st.game; Andrew, Dec 15 2026: "move the open mic and song when tv is in that
+     corner maybe under it").  Top left: the name card (and the score strip) go right under the picture.  Top right:
+     the up-next / join-code card does.  The "is up next" banner squeezes into what is left between them.  Bottom
+     corners: the words move over into the room beside the picture. */
+  .now, .next { transition:opacity .6s, top .6s, left .6s; }
+  .omUp, .words { transition:opacity .5s, left .6s, width .6s; }
+  body.game-tl .now { top:calc(var(--gb) + 1vw); left:var(--gl); }
+  body.game-tl .tvstrip, body.game-tl .now.faded ~ .tvstrip { left:var(--gl); top:calc(var(--gb) + 8vw); }
+  body.game-tl .now.faded ~ .tvstrip { top:calc(var(--gb) + 1vw); }
+  body.game-tl .omUp { --ow:min(44vw, calc(71.5vw - var(--gr))); width:var(--ow); left:max(50vw, calc(var(--gr) + 1vw + var(--ow) / 2)); }
+  body.game-tr .next { top:calc(var(--gb) + 1vw); }
+  body.game-tr .omUp { --ow:min(44vw, calc(var(--gl) - 4.5vw)); width:var(--ow); left:min(50vw, calc(var(--gl) - 1vw - var(--ow) / 2)); }
+  body.game-bl .words { width:calc(98vw - var(--gr)); left:calc(50vw + var(--gr) / 2); }
+  body.game-br .words { width:calc(var(--gl) - 2vw); left:calc(var(--gl) / 2); }
   .scores { position:fixed; left:0; right:0; bottom:0; height:2.9vw; overflow:hidden; background:rgba(0,0,0,.72); transition:opacity .6s;
             border-top:1px solid rgba(255,255,255,.12); font-size:1.5vw; font-weight:700; color:#fff; white-space:nowrap; }
   .scores.hidden { opacity:0; }
@@ -186,7 +202,18 @@ function rows(list, n) {
     <span class="sg">${esc(e.song || e.title)}</span><span class="st">${e.status === "getting" ? (e.progress ? e.progress + "%" : "getting ready") : e.status === "failed" ? "couldn't get it" : (e.starts_in > 0 ? "in " + Math.floor(e.starts_in / 60) + ":" + String(Math.floor(e.starts_in % 60)).padStart(2, "0") : "")}</span></div>`).join("");
 }
 
+// the game in the corner (see the CSS): tell the page where the picture is, only when that changes
+let gameKey = "";
+function game(g) {
+  const key = g ? [g.spot, g.l, g.t, g.r, g.b].join() : "";
+  if (key === gameKey) return;
+  gameKey = key;
+  for (const sp of ["tl", "tr", "bl", "br"]) document.body.classList.toggle("game-" + sp, !!g && g.spot === sp);
+  if (g) for (const k of ["l", "t", "r", "b"]) document.body.style.setProperty("--g" + k, g[k] + "vw");
+}
+
 function show(st) {
+  game(st.game);
   const phase = st.phase; phaseNow = phase;
   $("#idle").classList.toggle("hidden", phase !== "idle");
   $("#intro").classList.toggle("hidden", phase !== "intro");

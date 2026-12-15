@@ -1340,7 +1340,8 @@ def tv_state():
                 st["start_anyway"] = round(max(0.0, cap), 1)
             st["src"] = "/media/" + urllib.parse.quote(os.path.relpath(entry_file(now) or "", CFG["songs"]).replace("\\", "/"))
             st["seek"] = now.get("seek", 0.0)
-        return st
+    st["game"] = corner_tv()                               # the game in the corner: the page's cards step out from under it
+    return st
 
 
 def now_playing():
@@ -2851,6 +2852,23 @@ def corner_view():
     return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
                 sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2,
                 recipe=corner_recipe())
+
+
+def corner_tv():
+    """For the TV page: where the game picture sits on it, so the page moves its own cards out from under it (Andrew,
+    Dec 15: "Can we move the open mic and song when tv is in that corner maybe under it"). The four edges as shares
+    of the screen's WIDTH (the page's "vw" unit, which it uses up and down as well): {"spot", "l", "t", "r", "b"}.
+    None when there is no picture in a corner (off, not found yet, or big in the middle)."""
+    try:
+        pic = CORNER_WIN.get("pic")
+        if os.name != "nt" or not CORNER.get("on") or CORNER.get("big") or not CORNER_WIN.get("found") or not pic:
+            return None
+        sw = float(corner_screen()[0])
+        x, y, w, h = pic
+        return {"spot": CORNER.get("spot") or "br", "l": round(100 * x / sw, 2), "t": round(100 * y / sw, 2),
+                "r": round(100 * (x + w) / sw, 2), "b": round(100 * (y + h) / sw, 2)}
+    except Exception:
+        return None
 
 
 def corner_save():

@@ -1175,3 +1175,10 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - The recipe that does it: `dwm` 2=1, 38=1, 33=1, 34=0xFFFFFFFE, plus the cut. 130's default lacked 38=1 (the whole window rectangle was painted pale), so it was set on the PC with `/api/corner/recipe` and is saved in its corner.json. **The code default now has it too, but pc-version.txt was NOT bumped for that** (no reason to restart the player mid-evening): it rides along with the next version, and the saved try-out is then dropped by itself at start-up.
 - Things seen, not done: at 150% screen scaling the small picture is only 320x180 web pixels (fine for video, cramped for menus: pick the game in "big"). Each corner covers something of the karaoke page (top left: the song / singer banner; top right: the QR card; bottom corners: the ends of long lyric lines). Idea offered to Andrew: let tv.html move its banner / QR out of the way when the game window is on.
 - In a hidden browser pane `img.decode()` can hang; read the snapshot with `createImageBitmap(await (await fetch(url)).blob())` instead.
+
+## v131: the karaoke page makes room for the game picture (Dec 15, 5:15 pm)
+- Andrew: "youtube works ... top left will be where it sits. Can we move the open mic and song when tv is in that corner maybe under it" and "I like it in the corner if tv off or different location".
+- `corner_tv()` → `tv_state()["game"]`: where the picture sits on the page (`spot`, and its `l/t/r/b` edges in vw), or None when it's off, not found yet, or big.
+- tv.html `game(st.game)` sets `body.game-tl/tr/bl/br` and `--gl/--gt/--gr/--gb`. Top left: the name card (`.now`) and the score strip go right under the picture. Top right: the up-next / join-code card does. The "is up next" banner squeezes between. Bottom corners: the words move into the room beside the picture. With the game off or elsewhere, every card is where it always was.
+- Tried in a practice browser with a pretend picture in each corner and size: nothing overlaps. Not yet seen on the real TV.
+- Also carries the recipe default from the entry above (2, 38, 33, 34).
