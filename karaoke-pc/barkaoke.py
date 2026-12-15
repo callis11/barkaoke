@@ -2697,8 +2697,12 @@ class H(BaseHTTPRequestHandler):
                 out = audio_set(j) if any(k in j for k in ("device", "volume", "step", "mute")) else audio_view()
                 out["eq"] = tune_view()
                 return self.reply(200, out)
+            if u.path == "/api/corner/input":                   # the phone as the mouse, while the game window is big
+                return self.reply(200, corner_input(j))
             if u.path == "/api/corner":                         # the game in the corner: see corner_set
                 return self.reply(200, corner_set(j))
+            if u.path == "/api/update_now":                     # install the newest version without waiting (update_now)
+                return self.reply(200, update_now())
             if u.path == "/api/open_mic":                       # {"on": true/false, "genres": [] (any) / ["newcountry", "rock"...]}
                 with LOCK:
                     if "on" in j:
@@ -2758,10 +2762,19 @@ def open_tv():
 # ---------------- the game in the corner ----------------
 # Andrew, Dec 15 2026: "could you do Picture in Picture of YouTube tv or prime video or Netflix any music video going
 # so I like a small picture of the game in the corner". The TV can only show one input, so the game comes in on this
-# PC instead: a second Edge window with no frame, kept on top of the TV screen in a corner. It has its own browser
-# profile (corner-browser) so a sign-in to YouTube TV / Netflix / Prime stays put. Andrew signs in himself at the PC
-# ("Make it big" puts it in the middle of the screen for that, and for picking the game with the mouse).
-# Its sound is off unless he turns it on (the songs keep the speakers); turning it on or off reopens the window.
+# PC instead: a second Edge window, kept on top of the TV screen in a corner. It has its own browser profile
+# (corner-browser) so a sign-in to YouTube TV / Netflix / Prime stays put. Andrew signs in himself at the PC.
+# It can't be put INSIDE the TV page: YouTube TV, Netflix and Prime refuse to load inside another site's page.
+# (No remote-debugging port on purpose: Google refuses sign-ins in a browser that has one.)
+#   no frame    it opens full screen (--start-fullscreen: Edge then draws no title bar) and is shrunk to its corner
+#               from outside. If it has a title bar anyway: F11 is pressed in it once (after 4 seconds), and if that
+#               doesn't do it either the title bar is taken off the Windows way (after 9 seconds).
+#   on top      made "always on top", checked every 2 seconds; if the TV page still sits above it (v126: Andrew,
+#               "doesn't go in front of karaoke site"), it is tied to the TV page's window so it has to be above it.
+#   channels    a link opens it at a game (paste one from the YouTube TV app's Share button); links can be saved
+#               as named buttons ("favs"). "big" puts it in the middle and lets the phone work the PC's mouse
+#               (corner_input): that is how a game is picked from the phone.
+# What the placing found is in /api/corner under "win" (so it can be checked from afar).
 CORNER_FILE = os.path.join(HERE, "corner.json")
 CORNER_SITES = {
     "yttv": ("YouTube TV", "https://tv.youtube.com/live"),
@@ -2772,14 +2785,20 @@ CORNER_SITES = {
     "youtube": ("YouTube", "https://www.youtube.com/"),
 }
 CORNER_SIZES = {"s": 0.25, "m": 0.33, "l": 0.42}         # width, as a share of the screen (16:9 picture)
-CORNER = {"on": False, "site": "yttv", "url": "", "spot": "br", "size": "m", "sound": False, "big": False}
+CORNER = {"on": False, "site": "yttv", "url": "", "spot": "br", "size": "m", "sound": False, "big": False, "favs": []}
 CORNER_P = None
-CORNER_LOCK = threading.Lock()
+CORNER_LOCK = threading.RLock()
 CORNER_MSG = [""]
+CORNER_OPENED = [0.0]                                    # when the window was last opened
+CORNER_WIN = {}                                          # what the last placing found (shown as "win")
+CORNER_PIDS = {"at": 0.0, "pids": set()}
+CORNER_F11 = [0.0]                                       # the opening that already had its one F11 press
 try:
     with open(CORNER_FILE, encoding="utf-8") as f:
         CORNER.update({k: v for k, v in json.load(f).items() if k in CORNER})
     CORNER["big"] = False
+    if not isinstance(CORNER.get("favs"), list):
+        CORNER["favs"] = []
 except Exception:
     pass
 
@@ -2791,8 +2810,35 @@ def corner_url():
 
 def corner_view():
     alive = CORNER_P is not None and CORNER_P.poll() is None
-    return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(),
-                sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()])
+    try:
+        screen = list(corner_screen()) if os.name == "nt" else [1920, 1080]
+    except Exception:
+        screen = [1920, 1080]
+    return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
+                sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2)
+
+
+def corner_save():
+    try:
+        with open(CORNER_FILE, "w", encoding="utf-8") as f:
+            json.dump(CORNER, f)
+    except Exception:
+        pass
+
+
+def procs_like(marker):
+    """Process ids of every Edge / Chrome whose command line has this word in it (its browser profile's folder)."""
+    if os.name != "nt":
+        return set()
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
+                            "Where-Object { $_.CommandLine -like '*" + marker + "*' } | ForEach-Object { $_.ProcessId }"],
+                           capture_output=True, text=True, timeout=25)
+        return {int(x) for x in r.stdout.split() if x.strip().isdigit()}
+    except Exception as e:
+        log("procs_like:", e)
+        return set()
 
 
 def corner_kill():
@@ -2804,6 +2850,7 @@ def corner_kill():
         except Exception:
             pass
     CORNER_P = None
+    CORNER_PIDS.update(at=0.0, pids=set())
     if os.name == "nt":
         try:
             subprocess.run(["powershell", "-NoProfile", "-Command",
@@ -2828,24 +2875,61 @@ def corner_open():
         return
     corner_kill()
     x, y, w, h = corner_rect()
-    args = [exe, "--app=" + corner_url(), "--user-data-dir=" + os.path.join(HERE, "corner-browser"),
+    args = [exe, "--app=" + corner_url(), "--start-fullscreen", "--user-data-dir=" + os.path.join(HERE, "corner-browser"),
             "--window-position=%d,%d" % (x, y), "--window-size=%d,%d" % (w, h), "--no-first-run",
             "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-features=Translate",
             "--noerrdialogs", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble"]
     if not CORNER.get("sound"):
         args.append("--mute-audio")
     CORNER_P = subprocess.Popen(args)
+    CORNER_OPENED[0] = time.time()
     CORNER_MSG[0] = ""
+    CORNER_WIN.clear()
     log("corner window opened:", corner_url(), "sound" if CORNER.get("sound") else "muted")
 
 
-def corner_screen():
+WINAPI = [None]
+
+
+def win_api():
+    """Windows' window functions with their argument types spelled out (so handles and -1 go across right)."""
+    if WINAPI[0]:
+        return WINAPI[0]
     import ctypes
-    u = ctypes.windll.user32
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
     try:
         u.SetProcessDPIAware()                             # real pixels, not Windows' scaled ones
     except Exception:
         pass
+    H, I, L = wintypes.HWND, ctypes.c_int, ctypes.c_long
+    u.ENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, H, wintypes.LPARAM)
+    for name, res, args in (
+            ("EnumWindows", wintypes.BOOL, [u.ENUMPROC, wintypes.LPARAM]),
+            ("GetWindowThreadProcessId", wintypes.DWORD, [H, ctypes.POINTER(wintypes.DWORD)]),
+            ("IsWindowVisible", wintypes.BOOL, [H]), ("IsWindow", wintypes.BOOL, [H]), ("IsIconic", wintypes.BOOL, [H]),
+            ("GetClassNameW", I, [H, wintypes.LPWSTR, I]), ("GetWindowTextW", I, [H, wintypes.LPWSTR, I]),
+            ("GetWindowRect", wintypes.BOOL, [H, ctypes.POINTER(wintypes.RECT)]),
+            ("GetWindowLongW", L, [H, I]), ("SetWindowLongW", L, [H, I, L]),
+            ("SetWindowLongPtrW", ctypes.c_void_p, [H, I, ctypes.c_void_p]),
+            ("GetWindowLongPtrW", ctypes.c_void_p, [H, I]),
+            ("SetWindowPos", wintypes.BOOL, [H, H, I, I, I, I, wintypes.UINT]),
+            ("ShowWindow", wintypes.BOOL, [H, I]), ("SetForegroundWindow", wintypes.BOOL, [H]),
+            ("GetTopWindow", H, [H]), ("GetWindow", H, [H, wintypes.UINT]),
+            ("GetSystemMetrics", I, [I]), ("SetCursorPos", wintypes.BOOL, [I, I]),
+            ("PostMessageW", wintypes.BOOL, [H, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]),
+            ("mouse_event", None, [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]),
+            ("keybd_event", None, [ctypes.c_ubyte, ctypes.c_ubyte, wintypes.DWORD, ctypes.c_size_t])):
+        fn = getattr(u, name)
+        fn.restype, fn.argtypes = res, args
+    u.ctypes = ctypes
+    u.wintypes = wintypes
+    WINAPI[0] = u
+    return u
+
+
+def corner_screen():
+    u = win_api()
     return u.GetSystemMetrics(0) or 1920, u.GetSystemMetrics(1) or 1080
 
 
@@ -2864,48 +2948,168 @@ def corner_rect():
     return x, y, w, h
 
 
-def corner_hwnd():
-    """The corner window: a visible top window that belongs to the Edge it was opened with."""
-    import ctypes
-    from ctypes import wintypes
-    u = ctypes.windll.user32
-    if CORNER_P is None:
-        return None
-    want, found = CORNER_P.pid, []
-    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+def browser_windows():
+    """Every Edge / Chrome window on the screen: [{"hwnd", "pid", "title", "area"}], front one first."""
+    u = win_api()
+    ctypes, wintypes = u.ctypes, u.wintypes
+    out = []
 
     def each(hwnd, _):
-        pid = wintypes.DWORD()
-        u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value == want and u.IsWindowVisible(hwnd) and u.GetWindowTextLengthW(hwnd) > 0:
-            found.append(hwnd)
+        try:
+            if not u.IsWindowVisible(hwnd):
+                return True
+            cls = ctypes.create_unicode_buffer(80)
+            u.GetClassNameW(hwnd, cls, 80)
+            if not cls.value.startswith("Chrome_WidgetWin_1"):
+                return True
+            pid = wintypes.DWORD()
+            u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            t = ctypes.create_unicode_buffer(300)
+            u.GetWindowTextW(hwnd, t, 300)
+            r = wintypes.RECT()
+            u.GetWindowRect(hwnd, ctypes.byref(r))
+            out.append({"hwnd": hwnd, "pid": pid.value, "title": t.value, "area": max(0, r.right - r.left) * max(0, r.bottom - r.top)})
+        except Exception:
+            pass
         return True
-    u.EnumWindows(proto(each), 0)
-    return found[0] if found else None
+    cb = u.ENUMPROC(each)
+    u.EnumWindows(cb, 0)
+    return out
+
+
+def corner_pids():
+    """The corner browser's processes: the one that was started, and (asked of Windows at most every 20 seconds, only
+    while its window can't be found) any other Edge using the corner's profile, in case Edge handed over to one."""
+    pids = set(CORNER_PIDS["pids"])
+    if CORNER_P is not None:
+        pids.add(CORNER_P.pid)
+    return pids
+
+
+def corner_window(wins):
+    pids = corner_pids()
+    mine = [w for w in wins if w["pid"] in pids and w["area"] > 2000]
+    if not mine and time.time() - CORNER_OPENED[0] > 5 and time.time() - CORNER_PIDS["at"] > 20:
+        CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser"))
+        pids = corner_pids()
+        mine = [w for w in wins if w["pid"] in pids and w["area"] > 2000]
+    return max(mine, key=lambda w: w["area"]) if mine else None
+
+
+def kiosk_window(wins):
+    """The TV page's own window (tv.html's title is "Bar Karaoke")."""
+    pids = corner_pids()
+    them = [w for w in wins if w["pid"] not in pids and w["title"].startswith("Bar Karaoke")]
+    if not them and TVP is not None and TVP.poll() is None:
+        them = [w for w in wins if w["pid"] == TVP.pid]
+    return max(them, key=lambda w: w["area"]) if them else None
 
 
 def corner_place(activate=False):
-    """No frame, on top of the TV screen, in its corner (or big in the middle)."""
-    import ctypes
-    u = ctypes.windll.user32
-    hwnd = corner_hwnd()
-    if not hwnd:
+    """Into its corner (or big in the middle), no frame, on top of the TV page. Only touches the window when something
+    is off, so it can run every couple of seconds. True = the window was found."""
+    u = win_api()
+    ctypes, wintypes = u.ctypes, u.wintypes
+    d = {"at": time.strftime("%H:%M:%S"), "found": False}
+    wins = browser_windows()
+    me = corner_window(wins)
+    if not me:
+        d["note"] = "no window yet (%d Edge windows on screen)" % len(wins)
+        CORNER_WIN.clear()
+        CORNER_WIN.update(d)
         return False
-    GWL_STYLE = -16
-    style = u.GetWindowLongW(hwnd, GWL_STYLE)
-    bare = style & ~(0x00C00000 | 0x00040000)              # no title bar, no resize border
-    if bare != style:
-        u.SetWindowLongW(hwnd, GWL_STYLE, bare)
+    hwnd = me["hwnd"]
+    kiosk = kiosk_window(wins)
+    order = [w["hwnd"] for w in wins]
+
+    def above():
+        if not kiosk:
+            return True
+        now = [w["hwnd"] for w in browser_windows()]
+        return hwnd in now and (kiosk["hwnd"] not in now or now.index(hwnd) < now.index(kiosk["hwnd"]))
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 4)                              # it was minimised: show it again, without taking the keyboard
+        d["restored"] = True
+    style = u.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF
+    framed = (style & 0x00C00000) == 0x00C00000            # a title bar
+    stripped = False
+    age = time.time() - CORNER_OPENED[0]
+    if framed and age > 4 and CORNER_F11[0] != CORNER_OPENED[0]:
+        CORNER_F11[0] = CORNER_OPENED[0]                   # full screen didn't take by itself: press F11 in it, once
+        u.PostMessageW(hwnd, 0x0100, 0x7A, 0x00570001)
+        u.PostMessageW(hwnd, 0x0101, 0x7A, 0xC0570001 - (1 << 32))
+        d["f11"] = True
+    elif framed and age > 9:                               # still a title bar: take the frame off the Windows way
+        new = style & ~(0x00C00000 | 0x00040000) & 0xFFFFFFFF
+        u.SetWindowLongW(hwnd, -16, new - (1 << 32) if new & 0x80000000 else new)
+        stripped = True
     x, y, w, h = corner_rect()
-    flags = 0x0020 | 0x0040 | (0 if activate else 0x0010)  # FRAMECHANGED | SHOWWINDOW | (NOACTIVATE)
-    u.SetWindowPos(hwnd, -1, x, y, w, h, flags)            # -1 = HWND_TOPMOST
-    if activate:
-        u.SetForegroundWindow(hwnd)
+    r = wintypes.RECT()
+    u.GetWindowRect(hwnd, ctypes.byref(r))
+    cur = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+    top = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
+    was_above = not kiosk or order.index(hwnd) < order.index(kiosk["hwnd"])
+    d.update(found=True, title=me["title"][:80], framed=framed, was={"rect": list(cur), "top": top, "above": was_above},
+             want=[x, y, w, h], kiosk=bool(kiosk),
+             kiosk_top=bool(kiosk and u.GetWindowLongW(kiosk["hwnd"], -20) & 0x8))
+    if cur != (x, y, w, h) or not top or not was_above or stripped or activate:
+        flags = 0x0020 | 0x0040 | (0 if activate else 0x0010)   # FRAMECHANGED | SHOWWINDOW | (NOACTIVATE)
+        ok = u.SetWindowPos(hwnd, -1, x, y, w, h, flags)        # -1 = always on top
+        d["moved"] = bool(ok)
+        if not ok:
+            d["err"] = ctypes.get_last_error()
+        if activate:
+            u.SetForegroundWindow(hwnd)
+            u.SetCursorPos(x + w // 2, y + h // 2)             # the mouse pointer into it (the TV page hides it)
+        if kiosk and not above():
+            # the TV page's window still sits above it: tie the game window to it (an owned window is always in
+            # front of its owner), then put it on top again
+            u.SetWindowLongPtrW(hwnd, -8, kiosk["hwnd"])
+            u.SetWindowPos(hwnd, -1, x, y, w, h, 0x0040 | 0x0010)
+            d["tied"] = True
+    d["above"] = above()
+    d["top"] = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
+    if d.get("above") != CORNER_WIN.get("above") or d.get("found") != CORNER_WIN.get("found") or d.get("err"):
+        log("corner window:", json.dumps(d))
+    CORNER_WIN.clear()
+    CORNER_WIN.update(d)
     return True
 
 
+CORNER_KEYS = {"esc": 0x1B, "enter": 0x0D, "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+               "tab": 0x09, "back": 0x08, "f": 0x46, "m": 0x4D}
+
+
+def corner_input(j):
+    """The phone as this PC's mouse, only while the game window is big in the middle (picking a game):
+    {"dx", "dy"} move, {"click": "left" / "right"}, {"scroll": +/- notches}, {"key": one of CORNER_KEYS}."""
+    if os.name != "nt":
+        return {"ok": False, "error": "Only on the Windows karaoke PC"}
+    if not (CORNER.get("on") and CORNER.get("big")):
+        return {"ok": False, "error": "Tap Make it big first"}
+    u = win_api()
+    try:
+        dx, dy = int(float(j.get("dx") or 0)), int(float(j.get("dy") or 0))
+        if dx or dy:
+            u.mouse_event(0x0001, max(-400, min(400, dx)), max(-400, min(400, dy)), 0, 0)
+        if j.get("click") in ("left", "right"):
+            down, up = (0x0002, 0x0004) if j["click"] == "left" else (0x0008, 0x0010)
+            u.mouse_event(down, 0, 0, 0, 0)
+            u.mouse_event(up, 0, 0, 0, 0)
+        if j.get("scroll"):
+            u.mouse_event(0x0800, 0, 0, int(max(-5, min(5, float(j["scroll"]))) * 120), 0)
+        vk = CORNER_KEYS.get(str(j.get("key") or ""))
+        if vk:
+            u.keybd_event(vk, 0, 0, 0)
+            u.keybd_event(vk, 0, 2, 0)
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:120]}
+    return {"ok": True}
+
+
 def corner_set(j):
-    """{"on", "site", "url", "spot" tl/tr/bl/br, "size" s/m/l, "sound", "big"}"""
+    """{"on", "site", "url", "spot" tl/tr/bl/br, "size" s/m/l, "sound", "big",
+    "fav_add": {"name", "url" (left out = the page it is set to now)}, "fav_del": url}"""
     with CORNER_LOCK:
         reopen = False
         if "site" in j and j["site"] in CORNER_SITES:
@@ -2917,6 +3121,16 @@ def corner_set(j):
                 raise ValueError("That link has to start with https://")
             CORNER["url"] = u[:500]
             reopen = True
+        if isinstance(j.get("fav_add"), dict):
+            name = re.sub(r"\s+", " ", str(j["fav_add"].get("name") or "")).strip()[:24]
+            u = str(j["fav_add"].get("url") or "").strip()[:500] or corner_url()
+            if not name:
+                raise ValueError("Give the button a name first")
+            if not u.startswith("https://"):
+                raise ValueError("That link has to start with https://")
+            CORNER["favs"] = [f for f in CORNER["favs"] if f.get("url") != u and f.get("name") != name][-23:] + [{"name": name, "url": u}]
+        if j.get("fav_del"):
+            CORNER["favs"] = [f for f in CORNER["favs"] if f.get("url") != j["fav_del"]]
         if "spot" in j and j["spot"] in ("tl", "tr", "bl", "br"):
             CORNER["spot"] = j["spot"]
         if "size" in j and j["size"] in CORNER_SIZES:
@@ -2931,30 +3145,31 @@ def corner_set(j):
             reopen = reopen or CORNER["on"]
             if not CORNER["on"]:
                 CORNER["big"] = False
-        try:
-            with open(CORNER_FILE, "w", encoding="utf-8") as f:
-                json.dump(CORNER, f)
-        except Exception:
-            pass
+        corner_save()
         if os.name == "nt":
             alive = CORNER_P is not None and CORNER_P.poll() is None
             if not CORNER["on"]:
                 corner_kill()
-            elif reopen or not alive:
-                corner_open()
+                CORNER_WIN.clear()
+            elif (reopen and any(k in j for k in ("site", "url", "sound", "on"))) or not alive:
+                if alive and "on" in j and not any(k in j for k in ("site", "url", "sound")):
+                    corner_place(activate=bool(j.get("big")))      # already open and nothing to load: just place it
+                else:
+                    corner_open()
             else:
                 corner_place(activate=bool(j.get("big")))
     return corner_view()
 
 
 def corner_loop():
-    """Keeps the corner window where it belongs every few seconds (the TV screen opening again would cover it),
-    and opens it again if it was closed while it's switched on. Starts on its own when the PC does, if it was on."""
+    """Keeps the corner window where it belongs (every quarter second for the first 15 seconds after it opens, while
+    Edge is still going full screen; every 2 seconds after), and opens it again if it was closed while it's switched
+    on. Starts on its own when the PC does, if it was on."""
     last_open = 0
-    placed_big = None
     while True:
-        time.sleep(4)
+        time.sleep(0.25 if time.time() - CORNER_OPENED[0] < 15 else 2)
         if os.name != "nt":
+            time.sleep(5)
             continue
         try:
             with CORNER_LOCK:
@@ -2963,11 +3178,34 @@ def corner_loop():
                     last_open = time.time()
                     corner_open()
                 elif CORNER["on"] and alive:
-                    big = bool(CORNER.get("big"))
-                    if corner_place(activate=big and placed_big is not True):
-                        placed_big = big
+                    corner_place()
         except Exception as e:
             log("corner_loop:", e)
+            time.sleep(5)
+
+
+def update_now():
+    """Ask for this PC's update right away (what the Update Karaoke button does, from afar): leaves the "now" note the
+    updater looks for, then tries to start the updater. Starting it needs rights the player may not have; then the
+    updater still picks the note up at its own check, within 15 minutes."""
+    out = {"ok": False}
+    if os.name != "nt":
+        return dict(out, error="Only on the Windows karaoke PC")
+    try:
+        with open(r"C:\ProgramData\karaoke\update-now.txt", "w") as f:
+            f.write(time.strftime("%Y-%m-%dT%H:%M:%S"))
+        out["ok"] = out["note"] = True
+    except Exception as e:
+        out["error"] = str(e)[:160]
+    try:
+        r = subprocess.run(["schtasks", "/Run", "/TN", "Karaoke PC sync"], capture_output=True, text=True, timeout=25)
+        out["started"] = r.returncode == 0
+        out["said"] = (r.stdout + r.stderr).strip()[:160]
+    except Exception as e:
+        out["started"] = False
+        out["said"] = str(e)[:160]
+    log("update asked for from afar:", json.dumps(out))
+    return out
 
 
 TVP = None

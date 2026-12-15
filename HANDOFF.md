@@ -1138,3 +1138,13 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - Sound: muted with `--mute-audio` unless "Game sound" is on; changing sound/site/link reopens the window. "big" puts it 70% wide in the middle and brings it forward so Andrew can sign in / pick the game with the PC's mouse and keyboard (Claude never handles the sign-in).
 - Ticker: action `pc_corner` passes through; the owner app's Music tab has the "📺 Game in the corner" card (karaoke / music-video modes, not on Karaoke Go).
 - Not yet seen on the real PC: that the window is found by its process id (Edge started fresh with its own profile) and stays above the kiosk.
+
+## v127: game in the corner, second go (Dec 15, 4 pm)
+- v126 on the real PC: the window opened (YouTube TV icon in the taskbar) but stayed BEHIND the TV page. Andrew: "It's like there but doesn't go in front of karaoke site". Cause not known from afar, so 127 both hardens it and reports on itself.
+- Placing rewritten (`win_api` with exact argument types, `browser_windows`, `corner_window`, `kiosk_window`, `corner_place`): the window is found by process (falls back to asking Windows which Edge uses the `corner-browser` profile), made always-on-top, and if the TV page's window (title starts "Bar Karaoke") still sits above it, it is tied to that window as its owner so it must be in front. Re-checked every 2 s (every 0.25 s for the first 15 s after opening); only touches the window when something is off.
+- No frame: opens with `--start-fullscreen` and is shrunk from outside; if it still has a title bar, one F11 press (after 4 s), then the frame is stripped the Windows way (after 9 s).
+- **Read `http://localhost:5555/api/corner` → "win"** to see what it found: found / title / framed / was{rect, top, above} / want / kiosk / kiosk_top / moved / err / tied / above / top. Also logged to player.log as "corner window:".
+- Channels from the phone: `favs` (named links, `fav_add` / `fav_del`), `title` (the window's title = what's showing), and `POST /api/corner/input` {dx, dy, click, scroll, key} = the phone as the PC's mouse, only while the window is "big".
+- NOT inside tv.html and no remote-debugging port, on purpose: YouTube TV / Netflix / Prime refuse to load inside another page, and Google refuses sign-in in a browser with a debugging port.
+- New `POST /api/update_now`: leaves `update-now.txt` and tries to start the "Karaoke PC sync" task (the player has no admin rights, so starting may be refused; the note is then picked up at the next 15-minute check). Lets a chat install a fix without Andrew walking to the PC.
+- All of this was only run against a pretend desktop (window logic) and a practice browser (the app). Not yet seen on the real PC.
