@@ -46,8 +46,30 @@ Functionality looks complete and well-tested in simulation per HANDOFF; several 
    Keep HANDOFF as append-only history; add short STATUS.md for current dual-setup state and open items.  
    **Why:** Large HANDOFF slows new-chat reviews. Concise status helps Claude and Andrew focus on efficiency improvements.
 
+## Streamlining Code Usage, Guest App Ease, and Supporting the Weaker PC (added Dec 16)
+
+### Streamline code and how it is used
+- Break large `barkaoke.py` into focused pieces (player core, travel/remote, words proxy, audio/equalizer, Wi-Fi). Use clear mode flags so home full paths and travel light paths are obvious.
+- Keep apply.ps1 / sync.ps1 simple: small PCs skip heavy installs automatically (already partially done).
+- **Why:** Makes it easier to change travel behavior without risking the main home PC, and vice versa. Clearer for reviews and future work on either setup.
+
+### Ease of app use for guests
+- Guest page (play.html) stays minimal: search, name, queue, trivia join. Auto simple mode on Karaoke Go with larger buttons and plain status messages (copying, ready, link slow).
+- Friendly fallbacks when the weaker PC or Tailscale link is the bottleneck.
+- **Why:** Guests should not care which computer is running. Simple flow works the same at home or at a friend's house and reduces confusion when the travel PC is in use.
+
+### Helping the weaker Karaoke Go PC without affecting the strong home setup
+- Detect small/travel PC and automatically:
+  - Default corner stream to Small / top-left, with easy "turn off if it stutters" note.
+  - Keep voice-timing and heavy analysis off.
+  - Prefer local cached songs + saved words; show clear progress; fall back to direct YouTube karaoke when home is slow or unreachable.
+  - Limit concurrent video (karaoke + game corner).
+- Home main PC continues full analysis, full features, and ticker integration. Light paths are gated by detection so they never force reduced behavior on the strong machine.
+- Surface a simple resource status on the admin page for the travel PC.
+- **Why:** Directly addresses the known computing difference (Atom x5 4 GB vs main PC). Makes travel reliable and independent while leaving the home integrated setup completely unchanged. Fallbacks keep the guest experience smooth even when the weaker machine or link is the limit.
+
 ## Next Steps
 
-Review with the bar-ticker SUGGESTIONS.md. Prioritize page ownership + mode/resource defaults for the travel vs home difference. Implement, test on real Karaoke Go and main PC, then update HANDOFF.md.
+Review with the bar-ticker SUGGESTIONS.md (updated with the same streamlining / guest / weaker-PC section). Prioritize mode flags + guest simple mode + weaker-PC auto-defaults. Implement, test on real Karaoke Go and main PC, then update HANDOFF.md.
 
 Current system appears solid; these are efficiency and dual-purpose improvements only.
