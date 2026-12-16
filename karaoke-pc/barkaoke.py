@@ -3855,7 +3855,7 @@ def corner_sound():
     if os.name != "nt" and not CORNER_SND.get("test"):
         return
     on = bool(CORNER.get("on"))
-    if on and time.time() - CORNER_SND["pids_at"] > 30:
+    if on and time.time() - CORNER_SND["pids_at"] > (90 if HOME else 30):   # (asking Windows for processes: seconds of the Atom's time)
         CORNER_SND["pids_at"] = time.time()
         CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser") | corner_family())
     pids = corner_pids() if on else set()
@@ -3882,7 +3882,7 @@ def corner_sound():
                     others.append(ses)
             except Exception:
                 pass
-        if others and on and time.time() - CORNER_SND["pids_at"] > 5:
+        if others and on and time.time() - CORNER_SND["pids_at"] > (30 if HOME else 5):
             # a muted browser that isn't known as the game's: ask Windows again before touching it (the game's sound
             # helper may have started since the last look); it is dealt with on the next round
             CORNER_SND["pids_at"] = time.time()
@@ -3989,7 +3989,8 @@ def corner_loop():
                     corner_open()
                 elif CORNER["on"] and alive:
                     corner_place()
-            if CORNER["on"]:
+            if CORNER["on"] and time.time() - CORNER_SND.get("ran", 0) >= (6 if HOME else 2):
+                CORNER_SND["ran"] = time.time()             # (every 6 s on a traveller: each look costs the Atom)
                 corner_sound()                              # (outside the lock: slow on Karaoke Go, blocked taps)
             elif time.time() - CORNER_SND.get("idle_at", 0) > 10:
                 CORNER_SND["idle_at"] = time.time()         # game off: still make sure the TV page isn't left muted
