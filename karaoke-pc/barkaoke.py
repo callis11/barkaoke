@@ -2795,6 +2795,19 @@ class Front(BaseHTTPRequestHandler):
 FRONT = {"ok": False}
 
 
+def admin_only(h):
+    """On a travelling player (Karaoke Go), the controls that move the PC's mouse, type on it, open / close windows or
+    change its sound answer only to the PC itself: its phone app (the stand-in on :8080) passes them on after the admin
+    PIN. Anyone else on a friend's Wi-Fi gets a refusal. The bar PC (no "home") is unchanged. (Andrew, Dec 16: yes to
+    a PIN on these before Karaoke Go travels.)"""
+    if not HOME:
+        return False
+    ip = h.client_address[0]
+    if ip.startswith("::ffff:"):
+        ip = ip[7:]
+    return ip not in ("127.0.0.1", "::1")
+
+
 def lan_caller(h):
     """Is this request from the home network (or this PC, or Tailscale), and not from somewhere out on the internet?"""
     ip = h.client_address[0]
@@ -2900,6 +2913,8 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
         if u.path in ("/remote", "/remote.html"):                # this PC's mouse and keyboard, from a phone or an old iPad
+            if admin_only(self):
+                return self.reply(403, {"error": "Open the remote from Karaoke Go's admin app (PIN)"})
             with open(os.path.join(HERE, "remote.html"), "rb") as f:
                 return self.reply(200, f.read().replace(b"{{VER}}", pc_version().encode()), "text/html; charset=utf-8")
         if u.path in ("/", "/tv"):
@@ -3048,6 +3063,8 @@ class H(BaseHTTPRequestHandler):
                 e = swap(j.get("id"), j.get("yt"), j.get("title") or "", j.get("channel", ""), int(j.get("dur") or 0))
                 return self.reply(200, {"ok": True, "entry": public(e)})
             if u.path == "/api/audio":                          # {"device": id} / {"volume": 0-100} / {"step": +1/-1} / {"mute": bool}
+                if admin_only(self):
+                    return self.reply(403, {"ok": False, "error": "Only through Karaoke Go's admin app (PIN)"})
                 if "eq" in j:                                   # / {"eq": {"on", "cut", "bass", "voice", "treble", "reset"}}
                     tune_set(j["eq"])
                 out = audio_set(j) if any(k in j for k in ("device", "volume", "step", "mute")) else audio_view()
@@ -3069,13 +3086,19 @@ class H(BaseHTTPRequestHandler):
                         else:
                             corner_place()
                 return self.reply(200, corner_view())
-            if u.path == "/api/input":                          # the /remote page: this PC's mouse and keyboard from a phone
+            if u.path == "/api/input":
+                if admin_only(self):
+                    return self.reply(403, {"ok": False, "error": "Only through Karaoke Go's admin app (PIN)"})                          # the /remote page: this PC's mouse and keyboard from a phone
                 if not lan_caller(self):
                     return self.reply(403, {"ok": False, "error": "Only from the home network"})
                 return self.reply(200, remote_input(j))
-            if u.path == "/api/corner/input":                   # the phone as the mouse, while the game window is big
+            if u.path == "/api/corner/input":
+                if admin_only(self):
+                    return self.reply(403, {"ok": False, "error": "Only through Karaoke Go's admin app (PIN)"})                   # the phone as the mouse, while the game window is big
                 return self.reply(200, corner_input(j))
-            if u.path == "/api/corner":                         # the game in the corner: see corner_set
+            if u.path == "/api/corner":
+                if admin_only(self):
+                    return self.reply(403, {"ok": False, "error": "Only through Karaoke Go's admin app (PIN)"})                         # the game in the corner: see corner_set
                 return self.reply(200, corner_set(j))
             if u.path == "/api/wifi":                           # join a network: only through the phone pages on this PC (admin PIN)
                 if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
@@ -3083,11 +3106,17 @@ class H(BaseHTTPRequestHandler):
                 if j.get("join"):
                     return self.reply(200, wifi_join(j))
                 return self.reply(200, wifi_view(scan=bool(j.get("scan"))))
-            if u.path == "/api/quiet":                          # music off now: the open mic's song ends (quiet_now)
+            if u.path == "/api/quiet":
+                if admin_only(self):
+                    return self.reply(403, {"ok": False, "error": "Only through Karaoke Go's admin app (PIN)"})                          # music off now: the open mic's song ends (quiet_now)
                 return self.reply(200, quiet_now())
-            if u.path == "/api/jukebox":                        # jukebox on this PC: open mic off, Spotify in front (jukebox_pc)
+            if u.path == "/api/jukebox":
+                if admin_only(self):
+                    return self.reply(403, {"ok": False, "error": "Only through Karaoke Go's admin app (PIN)"})                        # jukebox on this PC: open mic off, Spotify in front (jukebox_pc)
                 return self.reply(200, jukebox_pc(bool(j.get("on"))))
-            if u.path == "/api/update_now":                     # install the newest version without waiting (update_now)
+            if u.path == "/api/update_now":
+                if admin_only(self):
+                    return self.reply(403, {"ok": False, "error": "Only through Karaoke Go's admin app (PIN)"})                     # install the newest version without waiting (update_now)
                 return self.reply(200, update_now())
             if u.path == "/api/open_mic":                       # {"on": true/false, "genres": [] (any) / ["newcountry", "rock"...]}
                 with LOCK:
