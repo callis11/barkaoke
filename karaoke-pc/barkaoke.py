@@ -3645,6 +3645,35 @@ def corner_input(j):
 CORNER_SND = {"pids_at": 0.0}
 
 
+def corner_family():
+    """Every process the corner browser started (children, grandchildren…), by parent process id. Karaoke Go, Dec 16
+    12:44 am: the corner said muted but the game was heard: not every Edge / Chrome sound helper carries the profile
+    folder on its command line (procs_like finds those only), but it is always one of the corner browser's family."""
+    if os.name != "nt" or CORNER_P is None:
+        return set()
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
+                            "ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId)\" }"],
+                           capture_output=True, text=True, timeout=25)
+        kids = {}
+        for line in r.stdout.splitlines():
+            a = line.split()
+            if len(a) == 2 and a[0].isdigit() and a[1].isdigit():
+                kids.setdefault(int(a[1]), []).append(int(a[0]))
+        fam, todo = set(), [CORNER_P.pid] + list(CORNER_PIDS.get("pids") or [])
+        while todo:
+            x = todo.pop()
+            if x in fam:
+                continue
+            fam.add(x)
+            todo.extend(kids.get(x, []))
+        return fam
+    except Exception as e:
+        log("corner_family:", e)
+        return set()
+
+
 def corner_sound():
     """The game window's sound on or off without touching the page (Andrew, Dec 15: "Game mute and game unmute reset
     game on corner": v126-139 reopened the window with/without --mute-audio). Windows keeps a sound "session" per
@@ -3662,7 +3691,7 @@ def corner_sound():
     on = bool(CORNER.get("on"))
     if on and time.time() - CORNER_SND["pids_at"] > 30:
         CORNER_SND["pids_at"] = time.time()
-        CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser"))
+        CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser") | corner_family())
     pids = corner_pids() if on else set()
     want_mute = not CORNER.get("sound")
     n = changed = freed = 0
@@ -3690,7 +3719,7 @@ def corner_sound():
             # a muted browser that isn't known as the game's: ask Windows again before touching it (the game's sound
             # helper may have started since the last look); it is dealt with on the next round
             CORNER_SND["pids_at"] = time.time()
-            CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser"))
+            CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser") | corner_family())
         elif others and (not on or time.time() - CORNER_SND["pids_at"] > 1):
             for ses in others:
                 try:
