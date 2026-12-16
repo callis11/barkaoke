@@ -3362,10 +3362,18 @@ def remote_input(j):
     if os.name != "nt":
         return {"ok": False, "error": "Only on the Windows karaoke PC"}
     u = win_api()
+    ctypes, wintypes = u.ctypes, u.wintypes
+    pt = wintypes.POINT()
     try:
         dx, dy = int(float(j.get("dx") or 0)), int(float(j.get("dy") or 0))
         if dx or dy:
-            u.mouse_event(0x0001, max(-600, min(600, dx)) & 0xFFFFFFFF, max(-600, min(600, dy)) & 0xFFFFFFFF, 0, 0)
+            # Moved by setting the pointer's place outright (mouse_event's relative moves went nowhere on the real
+            # PC, Dec 15), kept on the screen
+            ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+            sw, sh = corner_screen()
+            nx = max(0, min(sw - 1, pt.x + max(-600, min(600, dx))))
+            ny = max(0, min(sh - 1, pt.y + max(-600, min(600, dy))))
+            u.SetCursorPos(nx, ny)
         c = j.get("click")
         if c in ("left", "right", "double"):
             down, up = (0x0008, 0x0010) if c == "right" else (0x0002, 0x0004)
@@ -3394,7 +3402,11 @@ def remote_input(j):
             u.keybd_event(0x0D, 0, 2, 0)
     except Exception as e:
         return {"ok": False, "error": str(e)[:120]}
-    return {"ok": True}
+    try:
+        ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+    except Exception:
+        pass
+    return {"ok": True, "at": [pt.x, pt.y]}                     # where the pointer is now (to check from afar)
 
 
 def corner_input(j):

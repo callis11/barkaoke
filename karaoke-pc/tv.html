@@ -166,6 +166,9 @@
 <div class="tvalert hidden" id="tvAlert"></div>
 <div class="tvnext hidden" id="tvNext"></div>
 
+<style>body.ptr, body.ptr * { cursor:default !important; }</style>
+<script>(function () { var t = 0; document.addEventListener("mousemove", function () {    // the pointer shows while the phone remote moves it
+  document.body.classList.add("ptr"); clearTimeout(t); t = setTimeout(function () { document.body.classList.remove("ptr"); }, 3000); }); })();</script>
 <script>function nn(a, b) { return a === null || a === undefined ? b : a; }</script>
 <script>
 (() => {                 // a new version of this screen was installed: reload it (only when no song is playing)
