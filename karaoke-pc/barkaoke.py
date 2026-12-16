@@ -3650,15 +3650,23 @@ def corner_sound():
     game on corner": v126-139 reopened the window with/without --mute-audio). Windows keeps a sound "session" per
     program; Edge plays through a helper process that also carries the corner's profile folder on its command line,
     so every session of a process using corner-browser is muted / unmuted. A session only exists once the page has
-    made a sound, so this runs every couple of seconds (corner_loop). Reports "snd" in /api/corner's win."""
-    if os.name != "nt":
+    made a sound, so this runs every couple of seconds (corner_loop). Reports "snd" in /api/corner's win.
+
+    v142: and the TV page's own browser is never left muted. Andrew, 12:13 am Dec 16, right after the PC restarted
+    its player for 141: "I have game sound but not karaoke ... was working on v140". Likely cause (not seen on the
+    PC): Windows REMEMBERS a mute per program, and the game window and the TV page are both msedge.exe, so the mute
+    set on the game came back on the TV page's fresh session after the restart, where nothing ever undid it. So
+    every Edge / Chrome session that is NOT the game's gets its mute taken off ("freed")."""
+    if os.name != "nt" and not CORNER_SND.get("test"):
         return
-    if time.time() - CORNER_SND["pids_at"] > 30:
+    on = bool(CORNER.get("on"))
+    if on and time.time() - CORNER_SND["pids_at"] > 30:
         CORNER_SND["pids_at"] = time.time()
         CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser"))
-    pids = corner_pids()
+    pids = corner_pids() if on else set()
     want_mute = not CORNER.get("sound")
-    n = changed = 0
+    n = changed = freed = 0
+    others = []
     try:
         import comtypes
         from pycaw.utils import AudioUtilities
@@ -3666,18 +3674,37 @@ def corner_sound():
         for ses in AudioUtilities.GetAllSessions():
             try:
                 pr = ses.Process
-                if not pr or pr.pid not in pids:
+                if not pr:
                     continue
-                n += 1
-                vol = ses.SimpleAudioVolume
-                if bool(vol.GetMute()) != want_mute:
-                    vol.SetMute(1 if want_mute else 0, None)
-                    changed += 1
+                if pr.pid in pids:
+                    n += 1
+                    vol = ses.SimpleAudioVolume
+                    if bool(vol.GetMute()) != want_mute:
+                        vol.SetMute(1 if want_mute else 0, None)
+                        changed += 1
+                elif str(pr.name()).lower() in ("msedge.exe", "chrome.exe") and ses.SimpleAudioVolume.GetMute():
+                    others.append(ses)
             except Exception:
                 pass
+        if others and on and time.time() - CORNER_SND["pids_at"] > 5:
+            # a muted browser that isn't known as the game's: ask Windows again before touching it (the game's sound
+            # helper may have started since the last look); it is dealt with on the next round
+            CORNER_SND["pids_at"] = time.time()
+            CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser"))
+        elif others and (not on or time.time() - CORNER_SND["pids_at"] > 1):
+            for ses in others:
+                try:
+                    if ses.Process.pid not in corner_pids() or not on:
+                        ses.SimpleAudioVolume.SetMute(0, None)
+                        freed += 1
+                except Exception:
+                    pass
+            if freed:
+                log("sound: the TV page's browser was muted in Windows' own mixer (%d); un-muted" % freed)
     except Exception as e:
         CORNER_WIN["snd_err"] = str(e)[:120]
-    CORNER_WIN["snd"] = {"sessions": n, "changed": changed, "muted": want_mute}
+    CORNER_SND["freed"] = CORNER_SND.get("freed", 0) + freed
+    CORNER_WIN["snd"] = {"sessions": n, "changed": changed, "muted": want_mute, "freed": CORNER_SND["freed"]}
 
 
 def corner_set(j):
@@ -3753,6 +3780,9 @@ def corner_loop():
                     corner_open()
                 elif CORNER["on"] and alive:
                     corner_place()
+                    corner_sound()
+                elif not CORNER["on"] and time.time() - CORNER_SND.get("idle_at", 0) > 10:
+                    CORNER_SND["idle_at"] = time.time()     # game off: still make sure the TV page isn't left muted
                     corner_sound()
         except Exception as e:
             log("corner_loop:", e)
