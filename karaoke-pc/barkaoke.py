@@ -2731,6 +2731,8 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(200, corner_input(j))
             if u.path == "/api/corner":                         # the game in the corner: see corner_set
                 return self.reply(200, corner_set(j))
+            if u.path == "/api/jukebox":                        # jukebox on this PC: open mic off, Spotify in front (jukebox_pc)
+                return self.reply(200, jukebox_pc(bool(j.get("on"))))
             if u.path == "/api/update_now":                     # install the newest version without waiting (update_now)
                 return self.reply(200, update_now())
             if u.path == "/api/open_mic":                       # {"on": true/false, "genres": [] (any) / ["newcountry", "rock"...]}
@@ -3398,6 +3400,55 @@ def corner_loop():
         except Exception as e:
             log("corner_loop:", e)
             time.sleep(5)
+
+
+def jukebox_pc(on):
+    """Jukebox on this PC (Spotify's own app plays): {"on": true} ends the open mic's song right away (a singer's
+    song is left alone), stops the open mic starting another, and brings the Spotify app to the front (opening it if
+    it isn't running). {"on": false}: the TV page comes back to the front. (Andrew, Dec 15: "Should jukebox pc close
+    karaoke and show the Spotify app")"""
+    out = {"ok": True}
+    if on:
+        with LOCK:
+            now = STATE["now"]
+            if now and now.get("open_mic"):
+                STATE["now"] = None
+                STATE["player"].update(pos=0.0, paused=False, at=time.time(), id=None)
+                STATE["seq"] += 1
+                out["stopped"] = now.get("title")
+            STATE["quiet_since"] = time.time()
+            STATE["ticker_asked"] = 0                              # the open mic waits until the ticker is on karaoke again
+            out["singer_on"] = bool(STATE["now"])
+    if os.name != "nt":
+        return out
+    try:
+        if on:
+            pids = set()
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process Spotify -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }"],
+                               capture_output=True, text=True, timeout=20)
+            pids = {int(x) for x in r.stdout.split() if x.strip().isdigit()}
+            if not pids:
+                os.startfile("spotify:")                           # not running: open it (it comes up in front by itself)
+                out["spotify"] = "opened"
+            else:
+                wins = [w for w in browser_windows() if w["pid"] in pids and w["area"] > 20000]
+                if wins:
+                    u = win_api()
+                    hwnd = max(wins, key=lambda w: w["area"])["hwnd"]
+                    if u.IsIconic(hwnd):
+                        u.ShowWindow(hwnd, 9)                      # (it was minimised: restore)
+                    u.ShowWindow(hwnd, 3)                          # full screen size
+                    out["spotify"] = "front" if to_front(hwnd) else "behind"
+                else:
+                    os.startfile("spotify:")                       # running in the tray only: this brings its window up
+                    out["spotify"] = "shown"
+        else:
+            k = kiosk_window(browser_windows())
+            out["tv_page"] = bool(k) and to_front(k["hwnd"])
+    except Exception as e:
+        out["error"] = str(e)[:160]
+    log("jukebox on the PC:", json.dumps(out))
+    return out
 
 
 def update_now():

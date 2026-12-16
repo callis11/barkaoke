@@ -1183,3 +1183,9 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - Tried in a practice browser with a pretend picture in each corner and size: nothing overlaps. Not yet seen on the real TV.
 - Also carries the recipe default from the entry above (2, 38, 33, 34).
 - 5:25 pm: 131 is on the basement PC (code 9c41043ba2) and was looked at through `/api/corner/shot`: game picture top left, clean; the OPEN MIC / song card sits right under it; QR card and words where they were. (While the player restarts for an update, localhost:5555 refuses for about a minute: that is not a crash.)
+
+## v132: Jukebox on the PC quiets the karaoke and brings Spotify up (Dec 15, 8:10 pm)
+- Andrew: "Should jukebox pc close karaoke and show the Spotify app". Before: tapping 💻 Jukebox on the PC left the open mic's current song playing over Spotify until it ended, and the TV page stayed in front.
+- `jukebox_pc(on)` / `POST /api/jukebox {"on"}`: on = end an OPEN MIC song at once (a singer's song is left alone), reset `ticker_asked` so the open mic waits, bring the Spotify app's window to the front maximised (opens it with `spotify:` if not running or only in the tray). off = the TV page (kiosk) back in front.
+- Ticker: action `pc_jukebox`; the app's tiles call it (Jukebox on the PC = on; Karaoke on the TV / on the ticker = off).
+- The game-in-the-corner window stays on top of Spotify too.
