@@ -288,7 +288,7 @@ Write-Host "apply: stand-in for the ticker (the apps keep working from this PC w
 $SI = "$K\standin"
 New-Item -ItemType Directory -Force $SI | Out-Null
 icacls "$SI" /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null
-foreach ($f in @("ticker.py", "pictures.py", "index.html", "play.html", "manifest.json", "play-manifest.json", "trivia.json",
+foreach ($f in @("ticker.py", "pictures.py", "index.html", "play.html", "ipad.html", "ipad-play.html", "ipad-manifest.json", "ipad-play-manifest.json", "manifest.json", "play-manifest.json", "trivia.json",
                  "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png", "play-32.png", "play-180.png", "play-192.png", "play-512.png")) {
   Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$SI\$f" }
 New-Item -ItemType Directory -Force "$SI\fonts" | Out-Null

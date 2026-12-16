@@ -67,6 +67,10 @@
   .w2 { font-size:2.4vw; font-weight:600; color:rgba(255,255,255,.62); margin-top:.6vw; min-height:3vw; }
   .words.hidden { opacity:0; }
   /* my teams on the karaoke TV: score strip, big alerts, next game (switch: Setup > Spotify & TV on the ticker app) */
+  /* Karaoke Go with no network (st.net.online false): what to do, big, at the bottom of the screen */
+  #noNet { position:fixed; left:50%; bottom:3vw; transform:translateX(-50%); z-index:50; max-width:80vw; padding:1.6vw 2.4vw;
+    border-radius:1.4vw; background:#b3261ee6; color:#fff; font-size:1.7vw; line-height:1.35; text-align:center; box-shadow:0 1vw 3vw #0008; }
+  #noNet b { display:block; font-size:2.3vw; margin-bottom:.4vw; }
   .tvstrip { position:fixed; left:2.5vw; top:9.5vw; display:flex; flex-direction:column; gap:.5vw; transition:opacity .6s, top .6s; }
   .now.faded ~ .tvstrip { top:2.5vw; }   /* no singer's name up there (between songs, or once it has faded): the score takes the corner */
   .tvstrip .g { display:flex; align-items:center; gap:1vw; padding:.7vw 1.3vw; background:var(--glass); backdrop-filter:blur(14px);
@@ -136,6 +140,7 @@
 <body>
 <video id="v" playsinline></video>
 
+<div id="noNet" hidden><b>📶 No Wi-Fi here yet</b>Turn on Andrew's iPhone hotspot. Karaoke Go joins it by itself.<br>Then scan the code on the TV, open the admin page and pick this house's Wi-Fi under 📶 Wi-Fi.</div>
 <div class="screen" id="idle">
   <div class="kicker">Karaoke night</div>
   <div class="big">Grab the mic</div>
@@ -218,6 +223,7 @@ function game(g) {
 
 function show(st) {
   game(st.game);
+  $("#noNet").hidden = !(st.net && st.net.online === false && !st.net.busy);   // Karaoke Go only (the PC sends net)
   const phase = st.phase; phaseNow = phase;
   $("#idle").classList.toggle("hidden", phase !== "idle");
   $("#intro").classList.toggle("hidden", phase !== "intro");

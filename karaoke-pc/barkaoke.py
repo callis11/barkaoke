@@ -1313,6 +1313,223 @@ def watchdog():
             log("watchdog:", ex)
 
 
+
+# ---- Wi-Fi from the phone: Karaoke Go at a new house (Andrew, Dec 16 2026: "If I turn on karaoke go and has no wifi
+# can you make it so I can find new network and add password?"). The plan he said yes to: Karaoke Go knows his iPhone
+# hotspot (joined once), joins it by itself anywhere, and from the admin page's 📶 Wi-Fi card he picks the house's
+# Wi-Fi and types its password. Windows' own `netsh wlan` does the work. The password goes phone -> the stand-in
+# (admin PIN) -> here (127.0.0.1 only) -> a Windows Wi-Fi profile; it is never logged or kept anywhere else.
+WIFI = {"nets": [], "scan_at": 0.0, "last": None, "busy": False, "net": {"online": True, "ssid": ""}, "net_at": 0.0}
+WIFI_LOCK = threading.Lock()
+
+
+def wifi_cmd(args, timeout=20):
+    """netsh wlan <args> -> (exit code, text). Swapped out by the tests."""
+    r = subprocess.run(["netsh", "wlan"] + list(args), capture_output=True, text=True,
+                       encoding="oem" if os.name == "nt" else "utf-8", errors="replace", timeout=timeout,
+                       creationflags=HIDE)
+    return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+
+def _kv(line):
+    """'    SSID                   : Bob's Wi-Fi' -> ('ssid', "Bob's Wi-Fi")."""
+    k, _, v = line.partition(":")
+    return k.strip().lower(), v.strip()
+
+
+def wifi_now():
+    """{"card": has a Wi-Fi card, "connected", "ssid", "signal"} from `netsh wlan show interfaces`."""
+    code, out = wifi_cmd(["show", "interfaces"])
+    st = {"card": False, "connected": False, "ssid": "", "signal": None}
+    for line in out.splitlines():
+        if ":" not in line:
+            continue
+        k, v = _kv(line)
+        if k == "name":
+            st["card"] = True
+        elif k == "state":
+            st["connected"] = v.lower() == "connected"
+        elif k == "ssid":
+            st["ssid"] = v
+        elif k == "signal":
+            st["signal"] = int(re.sub(r"\D", "", v) or 0)
+    if not st["connected"]:
+        st["ssid"] = ""
+    return st
+
+
+def wifi_known():
+    """Wi-Fi networks Windows already has a password for."""
+    code, out = wifi_cmd(["show", "profiles"])
+    return [_kv(l)[1] for l in out.splitlines() if ":" in l and "profile" in _kv(l)[0] and _kv(l)[1]]
+
+
+def wifi_scan():
+    """Nearby networks, strongest first: [{"ssid", "signal", "auth", "open"}]. Windows refreshes its own list about
+    once a minute; this reads that list."""
+    code, out = wifi_cmd(["show", "networks", "mode=bssid"])
+    nets, cur = {}, None
+    for line in out.splitlines():
+        m = re.match(r"^SSID \d+ : ?(.*)$", line.strip())
+        if m:
+            cur = {"ssid": m.group(1).strip(), "signal": 0, "auth": ""}
+            if cur["ssid"]:
+                old = nets.get(cur["ssid"])
+                nets[cur["ssid"]] = old or cur
+                cur = nets[cur["ssid"]]
+            continue
+        if cur is None or ":" not in line:
+            continue
+        k, v = _kv(line)
+        if k == "authentication":
+            cur["auth"] = v
+        elif k == "signal":
+            cur["signal"] = max(cur["signal"], int(re.sub(r"\D", "", v) or 0))
+    out = []
+    for n in nets.values():
+        n["open"] = n["auth"].lower() == "open"
+        out.append(n)
+    out.sort(key=lambda n: -n["signal"])
+    return out
+
+
+def online_now():
+    """Does this PC have a network at all (Wi-Fi or a cable)? An address that isn't this PC's own, a Windows
+    "no network" address (169.254) or Tailscale's (100.64-127) means yes."""
+    ips = set()
+    try:
+        for fam, _, _, _, addr in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(addr[0])
+    except OSError:
+        pass
+    def real(ip):
+        a = [int(x) for x in ip.split(".")]
+        return not (a[0] == 127 or a[:2] == [169, 254] or (a[0] == 100 and 64 <= a[1] <= 127))
+    return any(real(ip) for ip in ips)
+
+
+def wifi_tv():
+    """For the TV (a travelling player only): {"online", "ssid"}, looked at every 10 s at most."""
+    if not HOME or os.name != "nt":
+        return None
+    if time.time() - WIFI["net_at"] > 10 and not WIFI["busy"]:
+        WIFI["net_at"] = time.time()
+        def look():
+            try:
+                now = wifi_now()
+                WIFI["net"] = {"online": online_now() or now["connected"], "ssid": now["ssid"]}
+            except Exception:
+                pass
+        threading.Thread(target=look, daemon=True).start()
+    return dict(WIFI["net"], busy=WIFI["busy"])
+
+
+def wifi_view(scan=False):
+    if os.name != "nt" and wifi_cmd is _REAL_WIFI_CMD:
+        return {"ok": False, "error": "The Wi-Fi controls only work on the Windows PC."}
+    try:
+        now = wifi_now()
+        if scan or time.time() - WIFI["scan_at"] > 20:
+            WIFI["nets"], WIFI["scan_at"] = wifi_scan(), time.time()
+        known = set(wifi_known())
+        nets = [dict(n, known=n["ssid"] in known, on=n["ssid"] == now["ssid"]) for n in WIFI["nets"]]
+        return {"ok": True, "now": now, "nets": nets, "last": WIFI["last"], "busy": WIFI["busy"]}
+    except Exception as e:
+        return {"ok": False, "error": ("Couldn't read the Wi-Fi: " + str(e))[:140]}
+
+
+def _xml(t):
+    return (str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;").replace("'", "&apos;"))
+
+
+def wifi_profile(ssid, password, auth):
+    """A Windows Wi-Fi profile (the same thing Windows writes when you join by hand), set to join by itself."""
+    a = (auth or "").lower()
+    if a == "open":
+        sec = "<authEncryption><authentication>open</authentication><encryption>none</encryption>" \
+              "<useOneX>false</useOneX></authEncryption>"
+    else:
+        kind = "WPA3SAE" if "wpa3" in a and "wpa2" not in a else "WPA2PSK"
+        sec = ("<authEncryption><authentication>%s</authentication><encryption>AES</encryption><useOneX>false</useOneX>"
+               "</authEncryption><sharedKey><keyType>passPhrase</keyType><protected>false</protected>"
+               "<keyMaterial>%s</keyMaterial></sharedKey>") % (kind, _xml(password))
+    return ('<?xml version="1.0"?><WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">'
+            "<name>%s</name><SSIDConfig><SSID><hex>%s</hex><name>%s</name></SSID></SSIDConfig>"
+            "<connectionType>ESS</connectionType><connectionMode>auto</connectionMode>"
+            "<MSM><security>%s</security></MSM></WLANProfile>") % (_xml(ssid), ssid.encode("utf-8").hex().upper(),
+                                                                   _xml(ssid), sec)
+
+
+def wifi_join(j):
+    """POST /api/wifi {"join": ssid, "password"}: answer at once, then switch a moment later (the phone asking is
+    usually on the network being left). Wrong password or no answer in 30 s: the new profile is removed and the
+    PC goes back to the network it was on, so the phone can read what happened in "last"."""
+    ssid = str(j.get("join") or "").strip()
+    pw = str(j.get("password") or "")
+    if not ssid or len(ssid) > 32:
+        return {"ok": False, "error": "Pick a network first."}
+    net = next((n for n in WIFI["nets"] if n["ssid"] == ssid), {"auth": ""})
+    known = ssid in wifi_known()
+    if not net.get("open") and not known and not 8 <= len(pw) <= 63:
+        return {"ok": False, "error": "Wi-Fi passwords are 8 to 63 characters."}
+    if WIFI["busy"]:
+        return {"ok": False, "error": "Already switching, give it a moment."}
+    before = wifi_now()["ssid"]
+    WIFI["busy"] = True
+    WIFI["last"] = {"ssid": ssid, "ok": None, "msg": "Switching…", "at": time.time()}
+
+    def go():
+        added = False
+        try:
+            time.sleep(2)                                  # let the answer reach the phone first
+            if pw or net.get("open"):
+                path = os.path.join(HERE, "wifi-new.xml")
+                try:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(wifi_profile(ssid, pw, net.get("auth")))
+                    code, out = wifi_cmd(["add", "profile", "filename=" + path, "user=all"])
+                finally:
+                    try:
+                        os.remove(path)                    # (it holds the password)
+                    except OSError:
+                        pass
+                if code != 0:
+                    raise RuntimeError("Windows wouldn't save it: " + out.strip().splitlines()[-1][:100] if out.strip() else "no reason given")
+                added = not known
+            code, out = wifi_cmd(["connect", "name=" + ssid, "ssid=" + ssid])
+            ok = False
+            for _ in range(30):
+                time.sleep(1)
+                if wifi_now()["ssid"] == ssid and online_now():
+                    ok = True
+                    break
+            if ok:
+                WIFI["last"] = {"ssid": ssid, "ok": True, "msg": "On " + ssid + ".", "at": time.time()}
+                log("wifi: joined '%s'" % ssid)
+            else:
+                if added:
+                    wifi_cmd(["delete", "profile", "name=" + ssid])
+                if before and before != ssid:
+                    wifi_cmd(["connect", "name=" + before, "ssid=" + before])
+                WIFI["last"] = {"ssid": ssid, "ok": False, "at": time.time(),
+                                "msg": "Couldn't join " + ssid + ". Check the password and try again." +
+                                       (" Back on " + before + "." if before and before != ssid else "")}
+                log("wifi: couldn't join '%s' (back to '%s')" % (ssid, before))
+        except Exception as e:
+            WIFI["last"] = {"ssid": ssid, "ok": False, "msg": str(e)[:140], "at": time.time()}
+            log("wifi: error joining '%s': %s" % (ssid, str(e)[:100]))
+        finally:
+            WIFI["busy"] = False
+            WIFI["net_at"] = 0.0
+    threading.Thread(target=go, daemon=True).start()
+    return {"ok": True, "switching": ssid,
+            "msg": "Switching to " + ssid + ". Join your phone to " + ssid + " too, then scan the code on the TV."}
+
+
+_REAL_WIFI_CMD = wifi_cmd
+
+
 def tv_state():
     """What the TV screen should show (it asks twice a second)."""
     with LOCK:
@@ -1341,6 +1558,7 @@ def tv_state():
             st["src"] = "/media/" + urllib.parse.quote(os.path.relpath(entry_file(now) or "", CFG["songs"]).replace("\\", "/"))
             st["seek"] = now.get("seek", 0.0)
     st["game"] = corner_tv()                               # the game in the corner: the page's cards step out from under it
+    st["net"] = wifi_tv()                                  # Karaoke Go only: no network -> the TV says what to do
     return st
 
 
@@ -2586,6 +2804,10 @@ class H(BaseHTTPRequestHandler):
             return front_door(self, "/" if u.path == "/app" else "/play")
         if u.path == "/api/qr":
             return self.reply(200, guest_qr())
+        if u.path == "/api/wifi":                              # this PC's Wi-Fi: where it is, what's nearby (wifi_view)
+            if not lan_caller(self):
+                return self.reply(403, {"ok": False, "error": "Only from the home network"})
+            return self.reply(200, wifi_view(scan="scan=1" in (u.query or "")))
         if u.path == "/api/game":                              # the trivia game this PC's own phone pages are running
             return self.reply(200, game_view())
         if u.path == "/api/updates":                           # what the last updates did (see updates_view)
@@ -2747,6 +2969,12 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(200, corner_input(j))
             if u.path == "/api/corner":                         # the game in the corner: see corner_set
                 return self.reply(200, corner_set(j))
+            if u.path == "/api/wifi":                           # join a network: only through the phone pages on this PC (admin PIN)
+                if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                    return self.reply(403, {"ok": False, "error": "Use the admin page"})
+                if j.get("join"):
+                    return self.reply(200, wifi_join(j))
+                return self.reply(200, wifi_view(scan=bool(j.get("scan"))))
             if u.path == "/api/jukebox":                        # jukebox on this PC: open mic off, Spotify in front (jukebox_pc)
                 return self.reply(200, jukebox_pc(bool(j.get("on"))))
             if u.path == "/api/update_now":                     # install the newest version without waiting (update_now)
