@@ -2954,7 +2954,7 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, out)
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in lib_items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
-            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "songs_move": SONGS_MOVE, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "songs_move": SONGS_MOVE, "mem": mem_info(), "tv_fixes": TV_FIX, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
                                     "free_gb": round(free_gb(), 1), "c_free_gb": round(shutil.disk_usage(os.path.abspath(os.sep)).free / 1e9, 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
                                     "mend_left": sum(1 for y, v in lib_items() if not v.get("channel") and not v.get("mend")),   # rebuilt songs still waiting for their details
                                     "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is
@@ -3138,7 +3138,10 @@ def open_tv():
     prof = os.path.join(HERE, "tv-browser")
     url = "http://localhost:%d/tv" % int(CFG["port"])
     args = [exe, "--kiosk", url, "--no-first-run", "--autoplay-policy=no-user-gesture-required",
-            "--user-data-dir=" + prof, "--disable-features=Translate", "--noerrdialogs", "--disable-session-crashed-bubble"]
+            "--user-data-dir=" + prof, "--disable-features=Translate", "--noerrdialogs", "--disable-session-crashed-bubble",
+            # (the page keeps reporting every half second even with Spotify or another window over it: keep_tv takes
+            #  a page that stops reporting for a crashed one)
+            "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"]
     if "msedge" in exe.lower():
         args.insert(2, "--edge-kiosk-type=fullscreen")
     global TVP
@@ -4128,16 +4131,72 @@ def update_now():
 TVP = None
 
 
+TV_FIX = {"at": 0.0, "count": 0, "last": ""}
+
+
+def tv_crashed_fix():
+    """The TV page's browser crashed ("This page is having a problem", STATUS_ACCESS_VIOLATION: Karaoke Go, Dec 16, both
+    the TV page and the game window at once, "gotten us a couple times today"). The page stopped reporting, so: close
+    every Edge of the TV page's profile, open it again, and open the game window again too if it is on (it went down with
+    it). At most once every 2 minutes."""
+    global TVP
+    TV_FIX.update(at=time.time(), count=TV_FIX["count"] + 1, last=time.strftime("%H:%M:%S"))
+    log("TV page stopped reporting: browser crashed? reopening it (and the game window if on)", json.dumps(mem_info()))
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
+                        "Where-Object { $_.CommandLine -like '*tv-browser*' } | "
+                        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                       capture_output=True, timeout=30)
+    except Exception as e:
+        log("tv fix close:", e)
+    TVP = None
+    time.sleep(2)
+    open_tv()
+    if CORNER.get("on"):
+        with CORNER_LOCK:
+            corner_open()
+
+
+def mem_info():
+    """Memory left, and how much the browsers use (MB), for the crash notes and /api/info "mem"."""
+    try:
+        import psutil
+        vm = psutil.virtual_memory()
+        edge = 0
+        for pr in psutil.process_iter(["name", "memory_info"]):
+            try:
+                if (pr.info["name"] or "").lower() in ("msedge.exe", "chrome.exe"):
+                    edge += pr.info["memory_info"].rss
+            except Exception:
+                pass
+        return {"total_mb": int(vm.total / 1e6), "free_mb": int(vm.available / 1e6), "used_pct": vm.percent,
+                "browsers_mb": int(edge / 1e6)}
+    except Exception as e:
+        return {"err": str(e)[:80]}
+
+
 def keep_tv():
     """The TV screen comes back by itself when a song is up and the screen was closed (checked every 20 seconds).
-    Closing it to work on the PC is fine: it stays closed until someone adds a song."""
+    Closing it to work on the PC is fine: it stays closed until someone adds a song. And a TV page that is open but
+    has stopped reporting for 60 s has crashed: it is reopened (tv_crashed_fix)."""
+    opened_at = time.time()
     while True:
         time.sleep(20)
         try:
+            if os.name != "nt" or not CFG.get("open_tv"):
+                continue
             busy = bool(STATE.get("now") or STATE.get("queue"))
-            if busy and CFG.get("open_tv") and os.name == "nt" and (TVP is None or TVP.poll() is not None):
+            if busy and (TVP is None or TVP.poll() is not None):
                 log("TV screen not open: opening it")
                 open_tv()
+                opened_at = time.time()
+                continue
+            heard = float(STATE["player"].get("at") or 0)
+            if (TVP is not None and TVP.poll() is None and time.time() - max(heard, opened_at) > 60
+                    and time.time() - TV_FIX["at"] > 120):
+                tv_crashed_fix()
+                opened_at = time.time()
         except Exception as e:
             log("keep_tv:", e)
 
