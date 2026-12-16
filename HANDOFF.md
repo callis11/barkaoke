@@ -1189,3 +1189,9 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - `jukebox_pc(on)` / `POST /api/jukebox {"on"}`: on = end an OPEN MIC song at once (a singer's song is left alone), reset `ticker_asked` so the open mic waits, bring the Spotify app's window to the front maximised (opens it with `spotify:` if not running or only in the tray). off = the TV page (kiosk) back in front.
 - Ticker: action `pc_jukebox`; the app's tiles call it (Jukebox on the PC = on; Karaoke on the TV / on the ticker = off).
 - The game-in-the-corner window stays on top of Spotify too.
+
+## v133: the PC remote page (Dec 15, 8:40 pm)
+- Andrew: "keyboard and mouse access to karaoke pc from my phone or iPad". His iPad mini 2 stops at iOS 12 (Chrome Remote Desktop needs 14+; Microsoft's Remote Desktop would lock the PC's screen = the TV).
+- New page **`http://192.168.4.100:5555/remote`** (`remote.html`, downloaded by apply.ps1): touch pad (one finger move / tap click, two fingers tap right-click / slide scroll), click / double / right, scroll, text box with "Enter after" (types any letters via SendInput unicode), keys (⌫ Tab Enter Space arrows Esc F11), Switch app (Alt+Tab), Reload, pointer speed. Written for iOS 12 Safari: no `??`, `?.`, arrow functions, template strings or pointer events (checked by a script).
+- `remote_input()` / `POST /api/input` (home network / Tailscale / this PC only: `lan_caller`): dx/dy, click left/right/double, scroll, hscroll, key (REMOTE_KEYS), combo (REMOTE_COMBOS), text, enter. Always allowed (no "big" needed). `corner_input` now just calls it, so the game card's pad also works when the window is small.
+- Tried as an iPad mini in a practice browser with real touch events: moves, tap, two-finger tap/scroll, typing, keys all arrive. Not yet on the real PC.

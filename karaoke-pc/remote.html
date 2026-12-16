@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PC remote">
+<title>Karaoke PC remote</title>
+<!-- The karaoke PC's mouse and keyboard from a phone or iPad (Andrew, Dec 15 2026: "keyboard and mouse access to
+     karaoke pc from my phone or iPad", his iPad mini 2 tops out at iOS 12). Written for old Safari on purpose: no ??,
+     no ?., no pointer events (touch events, plus mouse events for a computer). Talks only to this PC (/api/input). -->
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:#0d1117; color:#e9eef5; font:16px -apple-system, system-ui, sans-serif; }
+  body { padding:10px 12px 18px; max-width:760px; margin:0 auto; }
+  h1 { font-size:18px; margin:4px 0 10px; display:flex; justify-content:space-between; align-items:center; }
+  h1 small { font-weight:400; opacity:.55; font-size:12px; }
+  #pad { height:46vh; min-height:220px; border-radius:16px; border:2px dashed #ffffff40; background:#ffffff08;
+         display:flex; align-items:center; justify-content:center; text-align:center; color:#ffffff80; font-size:14px;
+         padding:14px; -webkit-user-select:none; user-select:none; touch-action:none; }
+  #pad.down { border-color:#2ecc71; background:#2ecc7112; }
+  .row { display:-webkit-box; display:flex; margin:8px -4px 0; }
+  .row button { -webkit-box-flex:1; flex:1; margin:0 4px; }
+  button { font:inherit; font-weight:600; color:inherit; background:#ffffff10; border:2px solid #ffffff1c; border-radius:12px;
+           padding:13px 4px; -webkit-appearance:none; }
+  button:active { background:#2ecc7130; border-color:#2ecc71; }
+  .type { display:-webkit-box; display:flex; margin-top:10px; }
+  .type input { -webkit-box-flex:1; flex:1; min-width:0; font:inherit; font-size:17px; color:inherit; background:#ffffff10;
+                border:2px solid #ffffff1c; border-radius:12px; padding:12px; margin-right:8px; -webkit-appearance:none; }
+  .type button { padding:12px 16px; background:#3b82f6; border-color:#3b82f6; color:#fff; }
+  label { display:block; margin:10px 2px 0; font-size:14px; opacity:.8; }
+  .speed { display:-webkit-box; display:flex; align-items:center; margin-top:10px; font-size:14px; opacity:.85; }
+  .speed input { -webkit-box-flex:1; flex:1; margin:0 10px; }
+  #msg { min-height:18px; margin-top:8px; font-size:13px; color:#ffb4b4; }
+  .lbl { font-size:12px; letter-spacing:.12em; opacity:.5; margin:14px 2px 0; text-transform:uppercase; }
+</style></head><body>
+<h1>🖱️ Karaoke PC remote <small>v{{VER}}</small></h1>
+<div id="pad">Slide one finger to move the mouse. Tap to click.<br>Two fingers: tap = right click, slide = scroll.</div>
+<div class="row"><button data-c="left">Click</button><button data-c="double">Double</button><button data-c="right">Right click</button></div>
+<div class="row"><button data-s="3">▲ Scroll</button><button data-s="-3">▼ Scroll</button><button data-k="esc">Esc</button></div>
+<div class="type"><input id="txt" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type here, then Send"><button id="send">Send</button></div>
+<label><input type="checkbox" id="enter" checked> Press Enter after sending (to search)</label>
+<div class="lbl">Keys</div>
+<div class="row"><button data-k="back">⌫</button><button data-k="tab">Tab</button><button data-k="enter">Enter</button><button data-k="space">Space</button></div>
+<div class="row"><button data-k="left">←</button><button data-k="up">↑</button><button data-k="down">↓</button><button data-k="right">→</button></div>
+<div class="row"><button data-k="f11">Full screen</button><button data-x="alttab">Switch app</button><button data-x="reload">Reload</button></div>
+<div class="speed">🐢<input type="range" id="speed" min="1" max="5" step="0.5" value="2.5">🐇 <span style="margin-left:8px">pointer speed</span></div>
+<div id="msg"></div>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var pad = $("#pad"), msg = $("#msg");
+  var speed = 2.5;
+  try { speed = parseFloat(localStorage.getItem("pcSpeed")) || 2.5; } catch (e) {}
+  $("#speed").value = speed;
+  $("#speed").onchange = function () { speed = parseFloat(this.value) || 2.5; try { localStorage.setItem("pcSpeed", speed); } catch (e) {} };
+  var acc = [0, 0], scr = 0, busy = false;
+  function send(extra) {
+    var body = extra || {};
+    if (acc[0] || acc[1]) { body.dx = Math.round(acc[0]); body.dy = Math.round(acc[1]); acc = [0, 0]; }
+    if (scr) { body.scroll = Math.round(scr); scr = 0; }
+    var keys = Object.keys(body); if (!keys.length) return;
+    busy = true;
+    var x = new XMLHttpRequest();
+    x.open("POST", "/api/input", true);
+    x.setRequestHeader("Content-Type", "application/json");
+    x.timeout = 5000;
+    x.onloadend = function () {
+      busy = false;
+      var j = null; try { j = JSON.parse(x.responseText); } catch (e) {}
+      msg.textContent = !x.status ? "Can't reach the karaoke PC" : (j && j.ok === false ? (j.error || "Didn't take") : "");
+      if (acc[0] || acc[1] || scr) send();
+    };
+    x.send(JSON.stringify(body));
+  }
+  // ---- the touch pad
+  var t0 = null, last = null, moved = 0, fingers = 0, startAt = 0, lastScrollY = null;
+  function pt(e) { var t = e.touches && e.touches[0]; return t ? [t.clientX, t.clientY] : [e.clientX, e.clientY]; }
+  function down(e) {
+    e.preventDefault();
+    fingers = e.touches ? e.touches.length : 1;
+    last = pt(e); moved = 0; startAt = Date.now(); pad.className = "down";
+    lastScrollY = fingers > 1 ? (e.touches[0].clientY + e.touches[1].clientY) / 2 : null;
+  }
+  function move(e) {
+    if (!last) return;
+    e.preventDefault();
+    var n = e.touches ? e.touches.length : 1;
+    if (n > 1) {                                      // two fingers: scroll
+      fingers = Math.max(fingers, n);
+      var y = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      if (lastScrollY !== null) { scr += (y - lastScrollY) / 12; moved += Math.abs(y - lastScrollY); }
+      lastScrollY = y;
+      if (!busy && Math.abs(scr) >= 1) send();
+      return;
+    }
+    var p = pt(e), dx = p[0] - last[0], dy = p[1] - last[1];
+    last = p; moved += Math.abs(dx) + Math.abs(dy);
+    var f = speed * (1 + Math.min(2, Math.sqrt(dx * dx + dy * dy) / 12));   // faster flicks go further
+    acc[0] += dx * f; acc[1] += dy * f;
+    if (!busy) send();
+  }
+  function up(e) {
+    if (!last) return;
+    if (e.touches && e.touches.length) return;        // (wait for the last finger)
+    var quick = Date.now() - startAt < 300 && moved < 10;
+    last = null; pad.className = "";
+    if (quick) send({click: fingers > 1 ? "right" : "left"});
+    fingers = 0;
+  }
+  pad.addEventListener("touchstart", down, false);
+  pad.addEventListener("touchmove", move, false);
+  pad.addEventListener("touchend", up, false);
+  pad.addEventListener("touchcancel", function () { last = null; pad.className = ""; }, false);
+  pad.addEventListener("mousedown", down, false);
+  window.addEventListener("mousemove", function (e) { if (last && !e.touches) move(e); }, false);
+  window.addEventListener("mouseup", function (e) { if (last && !e.touches) up(e); }, false);
+  // ---- buttons
+  var bs = document.querySelectorAll("button[data-c], button[data-s], button[data-k], button[data-x]");
+  for (var i = 0; i < bs.length; i++) bs[i].onclick = function () {
+    var d = this.dataset;
+    send(d.c ? {click: d.c} : d.s ? {scroll: +d.s} : d.k ? {key: d.k} : {combo: d.x});
+  };
+  function sendText() {
+    var t = $("#txt").value; if (!t) return;
+    send({text: t, enter: $("#enter").checked}); $("#txt").value = "";
+  }
+  $("#send").onclick = sendText;
+  $("#txt").onkeydown = function (e) { if (e.keyCode === 13) { e.preventDefault(); sendText(); } };
+})();
+</script>
+</body></html>

@@ -2470,6 +2470,15 @@ class Front(BaseHTTPRequestHandler):
 FRONT = {"ok": False}
 
 
+def lan_caller(h):
+    """Is this request from the home network (or this PC, or Tailscale), and not from somewhere out on the internet?"""
+    ip = h.client_address[0]
+    if ip.startswith("::ffff:"):
+        ip = ip[7:]
+    return (ip in ("127.0.0.1", "::1") or ip.startswith(("192.168.", "10.", "100.")) or
+            any(ip.startswith("172.%d." % n) for n in range(16, 32)))
+
+
 def lan_ip():
     """This PC's address on the home network (what a phone would type)."""
     try:
@@ -2565,6 +2574,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
+        if u.path in ("/remote", "/remote.html"):                # this PC's mouse and keyboard, from a phone or an old iPad
+            with open(os.path.join(HERE, "remote.html"), "rb") as f:
+                return self.reply(200, f.read().replace(b"{{VER}}", pc_version().encode()), "text/html; charset=utf-8")
         if u.path in ("/", "/tv"):
             with open(os.path.join(HERE, "tv.html"), "rb") as f:
                 return self.reply(200, f.read().replace(b"{{VER}}", pc_version().encode()), "text/html; charset=utf-8")
@@ -2727,6 +2739,10 @@ class H(BaseHTTPRequestHandler):
                         else:
                             corner_place()
                 return self.reply(200, corner_view())
+            if u.path == "/api/input":                          # the /remote page: this PC's mouse and keyboard from a phone
+                if not lan_caller(self):
+                    return self.reply(403, {"ok": False, "error": "Only from the home network"})
+                return self.reply(200, remote_input(j))
             if u.path == "/api/corner/input":                   # the phone as the mouse, while the game window is big
                 return self.reply(200, corner_input(j))
             if u.path == "/api/corner":                         # the game in the corner: see corner_set
@@ -3298,31 +3314,92 @@ CORNER_KEYS = {"esc": 0x1B, "enter": 0x0D, "space": 0x20, "left": 0x25, "up": 0x
                "tab": 0x09, "back": 0x08, "f": 0x46, "m": 0x4D}
 
 
-def corner_input(j):
-    """The phone as this PC's mouse, only while the game window is big in the middle (picking a game):
-    {"dx", "dy"} move, {"click": "left" / "right"}, {"scroll": +/- notches}, {"key": one of CORNER_KEYS}."""
+REMOTE_KEYS = dict(CORNER_KEYS, **{"del": 0x2E, "home": 0x24, "end": 0x23, "pgup": 0x21, "pgdn": 0x22, "f11": 0x7A,
+                                    "volup": 0xAF, "voldn": 0xAE, "mute": 0xAD, "win": 0x5B})
+REMOTE_COMBOS = {"alttab": (0x12, 0x09), "close": (0x12, 0x73), "copy": (0x11, 0x43), "paste": (0x11, 0x56),
+                 "all": (0x11, 0x41), "find": (0x11, 0x46), "reload": (0x11, 0x52), "desktop": (0x5B, 0x44)}
+
+
+def type_text(text):
+    """Types text into whatever has the keyboard, letter by letter, as if typed (any letters, emoji too)."""
+    u = win_api()
+    ctypes, wintypes = u.ctypes, u.wintypes
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class MOUSEINPUT(ctypes.Structure):                    # (only so the union is the right size)
+        _fields_ = [("dx", ctypes.c_long), ("dy", ctypes.c_long), ("mouseData", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class _U(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+    send = ctypes.windll.user32.SendInput
+    send.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
+    units = text.encode("utf-16-le")
+    codes = [int.from_bytes(units[i:i + 2], "little") for i in range(0, len(units), 2)]
+    for c in codes:
+        if c in (10, 13):                                  # a new line = Enter
+            u.keybd_event(0x0D, 0, 0, 0)
+            u.keybd_event(0x0D, 0, 2, 0)
+            continue
+        arr = (INPUT * 2)()
+        for i, flags in enumerate((0x0004, 0x0004 | 0x0002)):   # KEYEVENTF_UNICODE, then key up
+            arr[i].type = 1
+            arr[i].u.ki = KEYBDINPUT(0, c, flags, 0, 0)
+        send(2, ctypes.byref(arr), ctypes.sizeof(INPUT))
+        time.sleep(0.004)
+
+
+def remote_input(j):
+    """The phone or iPad as this PC's mouse and keyboard (the /remote page; and the game window's pad).
+    {"dx", "dy"} move, {"click": "left" / "right" / "double"}, {"scroll": +/- notches}, {"hscroll": +/-},
+    {"key": one of REMOTE_KEYS}, {"combo": one of REMOTE_COMBOS}, {"text": "…", "enter": true}."""
     if os.name != "nt":
         return {"ok": False, "error": "Only on the Windows karaoke PC"}
-    if not (CORNER.get("on") and CORNER.get("big")):
-        return {"ok": False, "error": "Tap Make it big first"}
     u = win_api()
     try:
         dx, dy = int(float(j.get("dx") or 0)), int(float(j.get("dy") or 0))
         if dx or dy:
-            u.mouse_event(0x0001, max(-400, min(400, dx)), max(-400, min(400, dy)), 0, 0)
-        if j.get("click") in ("left", "right"):
-            down, up = (0x0002, 0x0004) if j["click"] == "left" else (0x0008, 0x0010)
-            u.mouse_event(down, 0, 0, 0, 0)
-            u.mouse_event(up, 0, 0, 0, 0)
+            u.mouse_event(0x0001, max(-600, min(600, dx)) & 0xFFFFFFFF, max(-600, min(600, dy)) & 0xFFFFFFFF, 0, 0)
+        c = j.get("click")
+        if c in ("left", "right", "double"):
+            down, up = (0x0008, 0x0010) if c == "right" else (0x0002, 0x0004)
+            for _ in range(2 if c == "double" else 1):
+                u.mouse_event(down, 0, 0, 0, 0)
+                u.mouse_event(up, 0, 0, 0, 0)
         if j.get("scroll"):
-            u.mouse_event(0x0800, 0, 0, int(max(-5, min(5, float(j["scroll"]))) * 120), 0)
-        vk = CORNER_KEYS.get(str(j.get("key") or ""))
+            u.mouse_event(0x0800, 0, 0, int(max(-10, min(10, float(j["scroll"]))) * 120) & 0xFFFFFFFF, 0)
+        if j.get("hscroll"):
+            u.mouse_event(0x1000, 0, 0, int(max(-10, min(10, float(j["hscroll"]))) * 120) & 0xFFFFFFFF, 0)
+        vk = REMOTE_KEYS.get(str(j.get("key") or ""))
         if vk:
             u.keybd_event(vk, 0, 0, 0)
             u.keybd_event(vk, 0, 2, 0)
+        combo = REMOTE_COMBOS.get(str(j.get("combo") or ""))
+        if combo:
+            for k in combo:
+                u.keybd_event(k, 0, 0, 0)
+            for k in reversed(combo):
+                u.keybd_event(k, 0, 2, 0)
+        t = str(j.get("text") or "")[:500]
+        if t:
+            type_text(t)
+        if j.get("enter"):
+            u.keybd_event(0x0D, 0, 0, 0)
+            u.keybd_event(0x0D, 0, 2, 0)
     except Exception as e:
         return {"ok": False, "error": str(e)[:120]}
     return {"ok": True}
+
+
+def corner_input(j):
+    """The game window's pad in the ticker app (now the same as the /remote page: no longer only while big)."""
+    return remote_input(j)
 
 
 def corner_set(j):

@@ -259,7 +259,7 @@ if (-not (Test-Path "$BIN\deno.exe")) {                                  # yt-dl
 $P = "$K\player"
 New-Item -ItemType Directory -Force $P | Out-Null
 icacls "$P" /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null
-foreach ($f in @("barkaoke.py", "tv.html")) {
+foreach ($f in @("barkaoke.py", "tv.html", "remote.html")) {
   Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$P\$f" }
 try { (Invoke-RestMethod "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/pc-version.txt?t=$(Get-Date -Format yyyyMMddHHmm)" -UseBasicParsing -TimeoutSec 20).ToString().Trim() |
   Set-Content "$P\version.txt" -Encoding ASCII } catch {}   # shown small in the TV's corner
