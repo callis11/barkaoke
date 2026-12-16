@@ -3251,10 +3251,50 @@ def corner_save():
         pass
 
 
+def procs_psutil(marker):
+    """Same as procs_like, read with psutil (a fraction of a second; PowerShell's process list takes many seconds on
+    Karaoke Go's Atom and came back empty there, Dec 16: a game window that was switched off stayed open and kept
+    playing, and the mute never found the game). None when psutil isn't there."""
+    try:
+        import psutil
+    except Exception:
+        return None
+    out = set()
+    for pr in psutil.process_iter(["pid", "name", "cmdline"]):
+        try:
+            if (pr.info["name"] or "").lower() in ("msedge.exe", "chrome.exe") and marker in " ".join(pr.info["cmdline"] or []):
+                out.add(pr.info["pid"])
+        except Exception:
+            continue
+    return out
+
+
+def kill_profile(marker):
+    """Close every Edge / Chrome of one browser profile (corner-browser / tv-browser). psutil first, PowerShell if not."""
+    pids = procs_psutil(marker)
+    if pids is not None:
+        import psutil
+        for pid in pids:
+            try:
+                psutil.Process(pid).kill()
+            except Exception:
+                pass
+        return len(pids)
+    subprocess.run(["powershell", "-NoProfile", "-Command",
+                    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
+                    "Where-Object { $_.CommandLine -like '*" + marker + "*' } | "
+                    "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                   capture_output=True, timeout=30)
+    return -1
+
+
 def procs_like(marker):
     """Process ids of every Edge / Chrome whose command line has this word in it (its browser profile's folder)."""
     if os.name != "nt":
         return set()
+    quick = procs_psutil(marker)
+    if quick is not None:
+        return quick
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-Command",
                             "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
@@ -3278,11 +3318,9 @@ def corner_kill():
     CORNER_PIDS.update(at=0.0, pids=set())
     if os.name == "nt":
         try:
-            subprocess.run(["powershell", "-NoProfile", "-Command",
-                            "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
-                            "Where-Object { $_.CommandLine -like '*corner-browser*' } | "
-                            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
-                           capture_output=True, timeout=20)
+            n = kill_profile("corner-browser")
+            if n:
+                log("corner close: %s browser processes" % n)
         except Exception as e:
             log("corner close:", e)
 
@@ -3778,6 +3816,17 @@ def corner_family():
     if os.name != "nt" or CORNER_P is None:
         return set()
     try:
+        import psutil                                        # (quick way: the processes started under the corner browser)
+        fam = {CORNER_P.pid}
+        for root in [CORNER_P.pid] + list(CORNER_PIDS.get("pids") or []):
+            try:
+                fam |= {c.pid for c in psutil.Process(root).children(recursive=True)} | {root}
+            except Exception:
+                pass
+        return fam
+    except ImportError:
+        pass
+    try:
         r = subprocess.run(["powershell", "-NoProfile", "-Command",
                             "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
                             "ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId)\" }"],
@@ -4047,7 +4096,13 @@ def corner_loop():
             if CORNER["on"] and time.time() - CORNER_SND.get("ran", 0) >= (6 if HOME else 2):
                 CORNER_SND["ran"] = time.time()             # (every 6 s on a traveller: each look costs the Atom)
                 corner_sound()                              # (outside the lock: slow on Karaoke Go, blocked taps)
-            elif time.time() - CORNER_SND.get("idle_at", 0) > 10:
+            elif not CORNER["on"] and time.time() - CORNER_SND.get("stray_at", 0) > 30:
+                CORNER_SND["stray_at"] = time.time()        # game off: a game window still open (its close was missed)
+                stray = procs_psutil("corner-browser")      # is closed, so it can't keep playing (Karaoke Go, Dec 16)
+                if stray:
+                    log("game is off but its browser is still running (%d): closing it" % len(stray))
+                    kill_profile("corner-browser")
+            if not CORNER["on"] and time.time() - CORNER_SND.get("idle_at", 0) > 10:
                 CORNER_SND["idle_at"] = time.time()         # game off: still make sure the TV page isn't left muted
                 corner_sound()
         except Exception as e:
@@ -4181,11 +4236,7 @@ def tv_crashed_fix():
     TV_FIX.update(at=time.time(), count=TV_FIX["count"] + 1, last=time.strftime("%H:%M:%S"))
     log("TV page stopped reporting: browser crashed? reopening it (and the game window if on)", json.dumps(mem_info()))
     try:
-        subprocess.run(["powershell", "-NoProfile", "-Command",
-                        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
-                        "Where-Object { $_.CommandLine -like '*tv-browser*' } | "
-                        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
-                       capture_output=True, timeout=30)
+        kill_profile("tv-browser")
     except Exception as e:
         log("tv fix close:", e)
     TVP = None
