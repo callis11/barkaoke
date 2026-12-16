@@ -2829,7 +2829,7 @@ CORNER_FILE = os.path.join(HERE, "corner.json")
 CORNER_SITES = {
     "yttv": ("YouTube TV", "https://tv.youtube.com/live"),
     "espn": ("ESPN", "https://www.espn.com/watch/"),
-    "prime": ("Prime Video", "https://www.amazon.com/gp/video/storefront"),
+    "prime": ("Prime Video", "https://www.primevideo.com/"),       # (the amazon.com address shows the shop; Andrew, Dec 15)
     "netflix": ("Netflix", "https://www.netflix.com/browse"),
     "peacock": ("Peacock", "https://www.peacocktv.com/watch/sports"),
     "youtube": ("YouTube", "https://www.youtube.com/"),
