@@ -1,5 +1,8 @@
 # Handoff: Barkaoke, the karaoke PC system (its own repository since Dec 12, 2026)
 
+> **Read first:** `STATUS.md` — one page of what is true right now. This file is the full history.
+
+
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything
 tested before it's called working. Plain English to him, lead with the answer, say what was tested and what was not.
 
