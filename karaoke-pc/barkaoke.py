@@ -2950,9 +2950,7 @@ def corner_open():
             "--window-position=%d,%d" % (x, y), "--window-size=%d,%d" % (w, h), "--no-first-run",
             "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-features=Translate",
             "--noerrdialogs", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble"]
-    if not CORNER.get("sound"):
-        args.append("--mute-audio")
-    CORNER_P = subprocess.Popen(args)
+    CORNER_P = subprocess.Popen(args)                  # (sound on/off is done on its sound itself: corner_sound)
     CORNER_OPENED[0] = time.time()
     CORNER_MSG[0] = ""
     CORNER_WIN.clear()
@@ -3414,6 +3412,44 @@ def corner_input(j):
     return remote_input(j)
 
 
+CORNER_SND = {"pids_at": 0.0}
+
+
+def corner_sound():
+    """The game window's sound on or off without touching the page (Andrew, Dec 15: "Game mute and game unmute reset
+    game on corner": v126-139 reopened the window with/without --mute-audio). Windows keeps a sound "session" per
+    program; Edge plays through a helper process that also carries the corner's profile folder on its command line,
+    so every session of a process using corner-browser is muted / unmuted. A session only exists once the page has
+    made a sound, so this runs every couple of seconds (corner_loop). Reports "snd" in /api/corner's win."""
+    if os.name != "nt":
+        return
+    if time.time() - CORNER_SND["pids_at"] > 30:
+        CORNER_SND["pids_at"] = time.time()
+        CORNER_PIDS.update(at=time.time(), pids=procs_like("corner-browser"))
+    pids = corner_pids()
+    want_mute = not CORNER.get("sound")
+    n = changed = 0
+    try:
+        import comtypes
+        from pycaw.utils import AudioUtilities
+        comtypes.CoInitialize()
+        for ses in AudioUtilities.GetAllSessions():
+            try:
+                pr = ses.Process
+                if not pr or pr.pid not in pids:
+                    continue
+                n += 1
+                vol = ses.SimpleAudioVolume
+                if bool(vol.GetMute()) != want_mute:
+                    vol.SetMute(1 if want_mute else 0, None)
+                    changed += 1
+            except Exception:
+                pass
+    except Exception as e:
+        CORNER_WIN["snd_err"] = str(e)[:120]
+    CORNER_WIN["snd"] = {"sessions": n, "changed": changed, "muted": want_mute}
+
+
 def corner_set(j):
     """{"on", "site", "url", "spot" tl/tr/bl/br, "size" s/m/l, "sound", "big",
     "fav_add": {"name", "url" (left out = the page it is set to now)}, "fav_del": url}"""
@@ -3443,8 +3479,7 @@ def corner_set(j):
         if "size" in j and j["size"] in CORNER_SIZES:
             CORNER["size"] = j["size"]
         if "sound" in j and bool(j["sound"]) != bool(CORNER["sound"]):
-            CORNER["sound"] = bool(j["sound"])
-            reopen = True
+            CORNER["sound"] = bool(j["sound"])                 # (no reopen: muting used to reload the page and lose the game)
         if "big" in j:
             CORNER["big"] = bool(j["big"])
         if "on" in j:
@@ -3458,13 +3493,15 @@ def corner_set(j):
             if not CORNER["on"]:
                 corner_kill()
                 CORNER_WIN.clear()
-            elif (reopen and any(k in j for k in ("site", "url", "sound", "on"))) or not alive:
-                if alive and "on" in j and not any(k in j for k in ("site", "url", "sound")):
+            elif (reopen and any(k in j for k in ("site", "url", "on"))) or not alive:
+                if alive and "on" in j and not any(k in j for k in ("site", "url")):
                     corner_place(activate=bool(j.get("big")))      # already open and nothing to load: just place it
                 else:
                     corner_open()
             else:
                 corner_place(activate=bool(j.get("big")))
+            if "sound" in j and CORNER["on"]:
+                corner_sound()
     return corner_view()
 
 
@@ -3486,6 +3523,7 @@ def corner_loop():
                     corner_open()
                 elif CORNER["on"] and alive:
                     corner_place()
+                    corner_sound()
         except Exception as e:
             log("corner_loop:", e)
             time.sleep(5)
