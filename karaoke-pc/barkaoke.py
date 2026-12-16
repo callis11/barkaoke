@@ -3083,6 +3083,8 @@ class H(BaseHTTPRequestHandler):
                 if j.get("join"):
                     return self.reply(200, wifi_join(j))
                 return self.reply(200, wifi_view(scan=bool(j.get("scan"))))
+            if u.path == "/api/quiet":                          # music off now: the open mic's song ends (quiet_now)
+                return self.reply(200, quiet_now())
             if u.path == "/api/jukebox":                        # jukebox on this PC: open mic off, Spotify in front (jukebox_pc)
                 return self.reply(200, jukebox_pc(bool(j.get("on"))))
             if u.path == "/api/update_now":                     # install the newest version without waiting (update_now)
@@ -4016,6 +4018,25 @@ def spotify_pids():
     r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process Spotify -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }"],
                        capture_output=True, text=True, timeout=20)
     return {int(x) for x in r.stdout.split() if x.strip().isdigit()}
+
+
+def quiet_now():
+    """Music off from the app ("🔇 No music"): the open mic's song ends at once and no new one starts until the ticker
+    is on karaoke again. Before, the open mic only noticed the ticker had stopped asking after ~30 s and played on to
+    the end of its song (Andrew, Dec 16 1:49 am: "the no music button ... had a huge delay before it finally stopped").
+    A singer's song is left alone."""
+    with LOCK:
+        now = STATE["now"]
+        out = {"ok": True, "singer_on": bool(now and not now.get("open_mic"))}
+        if now and now.get("open_mic"):
+            STATE["now"] = None
+            STATE["player"].update(pos=0.0, paused=False, at=time.time(), id=None)
+            STATE["seq"] += 1
+            out["stopped"] = now.get("title")
+        STATE["quiet_since"] = time.time()
+        STATE["ticker_asked"] = 0
+    log("music off from the app:", json.dumps(out))
+    return out
 
 
 def jukebox_pc(on):
