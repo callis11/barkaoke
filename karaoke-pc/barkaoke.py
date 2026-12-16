@@ -2307,7 +2307,7 @@ def remote_line(j, ip=""):
     with LOCK:
         if not REMOTE["songs"] and keep:
             log("a travelling player is asking for songs:", str(j.get("who") or ip)[:40])
-        REMOTE.update(songs=keep, seen=now, who=str(j.get("who") or ip)[:40])
+        REMOTE.update(songs=keep, seen=now, who=str(j.get("who") or ip)[:40], diag=dict(j.get("diag") or {}, seen_from=ip))
     st, out = WF["st"] or {}, {}
     for yt, x in keep.items():
         h = have(yt)
@@ -2361,7 +2361,8 @@ def travel_loop():
                 now = STATE["now"]
                 if now and now.get("phase") == "play" and now["yt"] in LIB:
                     LIB[now["yt"]]["played"] = time.time()    # (what was sung longest ago makes room first)
-            r = home_call("/api/remote/line", {"who": CFG.get("name") or socket.gethostname(), "songs": list(songs.values())}) or {}
+            r = home_call("/api/remote/line", {"who": CFG.get("name") or socket.gethostname(), "songs": list(songs.values()),
+                                               "diag": travel_diag()}) or {}
             if not TRAVEL["ok"]:
                 log("home is answering:", HOME, "version", r.get("version"))
             TRAVEL.update(at=time.time(), ok=True, songs=r.get("songs") or {}, wf=r.get("wf") or {}, err="",
@@ -2378,6 +2379,21 @@ def travel_loop():
                 log("making room failed:", repr(ex)[:120])
         TRAVEL_NOW.wait(4)
         TRAVEL_NOW.clear()
+
+
+def travel_diag():
+    """A short report for home, so a chat can see how Karaoke Go is doing from the bar PC (/api/info "traveller_diag")
+    when it can't reach Karaoke Go itself (Dec 16: the game was heard while "muted" there, and nothing here could look)."""
+    try:
+        ips = sorted({a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)})
+    except Exception:
+        ips = []
+    w = dict(CORNER_WIN)
+    return {"version": pc_version(), "code": CODE_ID, "ips": ips, "songs_dir": CFG["songs"], "free_gb": round(free_gb(), 1),
+            "c_free_gb": round(shutil.disk_usage(os.path.abspath(os.sep)).free / 1e9, 1), "songs_move": SONGS_MOVE,
+            "corner": {"on": CORNER.get("on"), "sound": CORNER.get("sound"), "big": CORNER.get("big"),
+                       "title": w.get("title"), "snd": w.get("snd"), "snd_err": w.get("snd_err"), "found": w.get("found"),
+                       "pids": sorted(corner_pids())[:12]}}
 
 
 def travel_trim():
@@ -2944,7 +2960,8 @@ class H(BaseHTTPRequestHandler):
                                     "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is
                                     "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"],
                                                "name": str(CFG.get("name") or socket.gethostname())} if HOME else None,
-                                    "traveller": REMOTE["who"] if time.time() - REMOTE["seen"] < 30 else ""})
+                                    "traveller": REMOTE["who"] if time.time() - REMOTE["seen"] < 30 else "",
+                                    "traveller_diag": REMOTE.get("diag") if time.time() - REMOTE["seen"] < 30 else None})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
         if u.path == "/api/better":                           # word finder: this one grades poorly, try another upload
