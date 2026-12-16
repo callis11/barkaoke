@@ -3140,7 +3140,17 @@ def open_tv():
     if "msedge" in exe.lower():
         args.insert(2, "--edge-kiosk-type=fullscreen")
     global TVP
+    if HOME:
+        args += LIGHT_EDGE                               # (Karaoke Go: see LIGHT_EDGE)
     TVP = subprocess.Popen(args)
+
+
+# A travelling player (Karaoke Go's Atom, 4 GB) runs its two Edge windows (the TV page and the game in the corner)
+# without the extras that work in the background: extensions, sync, Edge's own update and background downloads.
+# The bar PC is left as it is (Andrew, Dec 16: "anything we can do to help this smaller computer ... don't change any
+# other app").
+LIGHT_EDGE = ["--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
+              "--disable-default-apps", "--no-pings", "--disable-breakpad"]
 
 
 # ---------------- the game in the corner ----------------
@@ -3289,6 +3299,8 @@ def corner_open():
             "--window-position=%d,%d" % (x, y), "--window-size=%d,%d" % (w, h), "--no-first-run",
             "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-features=Translate",
             "--noerrdialogs", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble"]
+    if HOME:
+        args += LIGHT_EDGE
     CORNER_P = subprocess.Popen(args)                  # (sound on/off is done on its sound itself: corner_sound)
     CORNER_OPENED[0] = time.time()
     CORNER_MSG[0] = ""
