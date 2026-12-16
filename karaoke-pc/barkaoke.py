@@ -3207,6 +3207,7 @@ def corner_view():
         screen = [1920, 1080]
     return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
                 sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2,
+                sound_look=dict(CORNER_SND.get("last") or {}, all_err=CORNER_SND.get("all_err")),
                 recipe=corner_recipe())
 
 
@@ -3782,6 +3783,63 @@ def corner_family():
         return set()
 
 
+class _Ses:
+    def __init__(self, pid, name, vol, dev):
+        self.Process = types_ns(pid=pid) if pid else None
+        self.name, self.SimpleAudioVolume, self.dev = name, vol, dev
+
+
+def types_ns(**k):
+    import types
+    return types.SimpleNamespace(**k)
+
+
+def proc_name(pid):
+    try:
+        import psutil
+        return psutil.Process(pid).name().lower()
+    except Exception:
+        return ""
+
+
+def sound_sessions():
+    """Every program's sound session on EVERY sound output, not only the default one (pycaw's GetAllSessions looks at
+    the default output only. Karaoke Go, Dec 16 1:27 am: the game was heard while "muted" and no session of it was
+    found: its sound likely goes to an output other than the one Windows calls default)."""
+    out = []
+    try:
+        import comtypes
+        from comtypes import CLSCTX_ALL
+        from pycaw.pycaw import IMMDeviceEnumerator, IAudioSessionManager2, IAudioSessionControl2, ISimpleAudioVolume
+        from pycaw.constants import CLSID_MMDeviceEnumerator
+        en = comtypes.CoCreateInstance(CLSID_MMDeviceEnumerator, IMMDeviceEnumerator, comtypes.CLSCTX_INPROC_SERVER)
+        coll = en.EnumAudioEndpoints(0, 1)                     # render outputs that are active
+        for i in range(coll.GetCount()):
+            dev = coll.Item(i)
+            try:
+                did = str(dev.GetId())
+                mgr = dev.Activate(IAudioSessionManager2._iid_, CLSCTX_ALL, None).QueryInterface(IAudioSessionManager2)
+                se = mgr.GetSessionEnumerator()
+                for k in range(se.GetCount()):
+                    try:
+                        ctl = se.GetSession(k).QueryInterface(IAudioSessionControl2)
+                        pid = int(ctl.GetProcessId())
+                        out.append(_Ses(pid, proc_name(pid) if pid else "", ctl.QueryInterface(ISimpleAudioVolume), did))
+                    except Exception:
+                        continue
+            except Exception:
+                continue
+        if out:
+            return out
+    except Exception as e:
+        CORNER_SND["all_err"] = str(e)[:160]
+    from pycaw.utils import AudioUtilities                     # (the old way: the default output only)
+    for ses in AudioUtilities.GetAllSessions():
+        pr = ses.Process
+        out.append(_Ses(pr.pid if pr else 0, (pr.name().lower() if pr else ""), ses.SimpleAudioVolume, "default"))
+    return out
+
+
 def corner_sound():
     """The game window's sound on or off without touching the page (Andrew, Dec 15: "Game mute and game unmute reset
     game on corner": v126-139 reopened the window with/without --mute-audio). Windows keeps a sound "session" per
@@ -3806,20 +3864,21 @@ def corner_sound():
     others = []
     try:
         import comtypes
-        from pycaw.utils import AudioUtilities
         comtypes.CoInitialize()
-        for ses in AudioUtilities.GetAllSessions():
+        seen = []
+        for ses in sound_sessions():
             try:
                 pr = ses.Process
                 if not pr:
                     continue
+                seen.append([pr.pid, ses.name, ses.dev[:24]])
                 if pr.pid in pids:
                     n += 1
                     vol = ses.SimpleAudioVolume
                     if bool(vol.GetMute()) != want_mute:
                         vol.SetMute(1 if want_mute else 0, None)
                         changed += 1
-                elif str(pr.name()).lower() in ("msedge.exe", "chrome.exe") and ses.SimpleAudioVolume.GetMute():
+                elif ses.name in ("msedge.exe", "chrome.exe") and ses.SimpleAudioVolume.GetMute():
                     others.append(ses)
             except Exception:
                 pass
@@ -3842,6 +3901,11 @@ def corner_sound():
         CORNER_WIN["snd_err"] = str(e)[:120]
     CORNER_SND["freed"] = CORNER_SND.get("freed", 0) + freed
     CORNER_WIN["snd"] = {"sessions": n, "changed": changed, "muted": want_mute, "freed": CORNER_SND["freed"]}
+    try:
+        CORNER_SND["last"] = {"at": time.strftime("%H:%M:%S"), "snd": CORNER_WIN["snd"], "all": seen[:16],
+                              "pids": sorted(pids)[:20]}
+    except Exception:
+        pass
 
 
 def corner_set(j):
