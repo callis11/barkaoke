@@ -3155,7 +3155,10 @@ def open_tv():
 # The bar PC is left as it is (Andrew, Dec 16: "anything we can do to help this smaller computer ... don't change any
 # other app").
 LIGHT_EDGE = ["--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
-              "--disable-default-apps", "--no-pings", "--disable-breakpad"]
+              "--disable-default-apps", "--no-pings", "--disable-breakpad",
+              # the QR code (a canvas) showed as a blank white box on Karaoke Go's TV (Dec 16 photo) while the pages
+              # also crashed with STATUS_ACCESS_VIOLATION: the old Atom graphics driver. Canvases are drawn without it.
+              "--disable-accelerated-2d-canvas"]
 
 
 # ---------------- the game in the corner ----------------
