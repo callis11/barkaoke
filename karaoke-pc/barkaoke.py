@@ -2939,7 +2939,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in lib_items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
             return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "songs_move": SONGS_MOVE, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
-                                    "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
+                                    "free_gb": round(free_gb(), 1), "c_free_gb": round(shutil.disk_usage(os.path.abspath(os.sep)).free / 1e9, 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
                                     "mend_left": sum(1 for y, v in lib_items() if not v.get("channel") and not v.get("mend")),   # rebuilt songs still waiting for their details
                                     "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is
                                     "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"],

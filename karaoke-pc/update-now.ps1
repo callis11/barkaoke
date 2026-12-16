@@ -51,8 +51,18 @@ Start-Sleep -Seconds 3
 function Ask($url) { try { Invoke-RestMethod $url -TimeoutSec 8 } catch { $null } }
 $p = $null
 foreach ($i in 1..10) { $p = Ask "http://localhost:5555/api/info"; if ($p) { break }; Start-Sleep -Seconds 3 }
-if ($p) { Say "    Player      : running, version $($p.version), $($p.songs) songs, $($p.free_gb) GB free" Green }
-else    { Say "    Player      : NOT answering (try the button again in a minute, or restart the PC)" Red }
+if ($p) {
+  Say "    Player      : running, version $($p.version), $($p.songs) songs" Green
+  $drv = "$($p.songs_dir)".Substring(0, [Math]::Min(2, "$($p.songs_dir)".Length))
+  Say "    Songs kept  : $($p.songs_dir)  ($($p.free_gb) GB free on $drv)"
+  if ($null -ne $p.c_free_gb -and $drv -ne "C:") { Say "    C: drive    : $($p.c_free_gb) GB free (Windows and the programs only)" }
+  if ($p.songs_move -and $p.songs_move.note) { Say "    Note        : $($p.songs_move.note)" Yellow }
+} else {
+  # (Karaoke Go, first start after v144: the player moves its songs to the D: drive before it answers)
+  $moving = Get-CimInstance Win32_Process -Filter "Name='robocopy.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*karaoke-songs*' }
+  if ($moving) { Say "    Player      : moving the songs to the D: drive (one time, 10-20 minutes). It starts by itself after." Yellow }
+  else { Say "    Player      : NOT answering (try the button again in a minute, or restart the PC)" Red }
+}
 $w = $null
 foreach ($i in 1..10) { $w = Ask "http://localhost:5556/status?voice=1"; if ($w) { break }; Start-Sleep -Seconds 3 }
 if ($w) {
