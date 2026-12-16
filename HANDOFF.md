@@ -1214,5 +1214,6 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - Andrew: "I want to stream like I am doing on the karaoke pc", then "clone corner and mouse keyboard in karaoke go admin page". The corner code (v126-v140) needed no change to run on a traveller; the app hid the card there.
 - barkaoke.py: on a traveller (`HOME` set) the corner starts small and top left (`spot` tl, `size` s) unless corner.json says otherwise. A small window also makes YouTube TV etc. pick a lighter stream, which the Atom needs.
 - bar-ticker (its HANDOFF has it): the 📺 card and ⌨️ Karaoke PC remote now show on the stand-in / Karaoke Go's admin page; the remote opens this PC's own :5555/remote. This version makes the PC fetch those pages.
+- Code pushed 11:59 pm (barkaoke.py code `256991ac48`), number 141 bumped 6 minutes later.
 - Tested: practice browser only. NOT seen on Karaoke Go. First check there: two videos at once on the Atom (watch for stutter; `/api/corner` win), Edge present and signed in to the streaming service (first sign-in with the PC's keyboard or the remote's typing box), and that the phone at the friend's house reaches port 5555 (firewall rule LocalSubnet).
 - Open, not built: /api/corner, /remote and /api/input have no PIN (lan_caller only), so on a friend's Wi-Fi anyone there who knows the address could use them.
