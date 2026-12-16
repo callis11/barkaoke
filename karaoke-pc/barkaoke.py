@@ -3865,21 +3865,29 @@ def corner_set(j):
             if not CORNER["on"]:
                 CORNER["big"] = False
         corner_save()
-        if os.name == "nt":
-            alive = CORNER_P is not None and CORNER_P.poll() is None
-            if not CORNER["on"]:
-                corner_kill()
-                CORNER_WIN.clear()
-            elif (reopen and any(k in j for k in ("site", "url", "on"))) or not alive:
-                if alive and "on" in j and not any(k in j for k in ("site", "url")):
-                    corner_place(activate=bool(j.get("big")))      # already open and nothing to load: just place it
-                else:
-                    corner_open()
-            else:
-                corner_place(activate=bool(j.get("big")))
-            if "sound" in j and CORNER["on"]:
-                corner_sound()
+    if os.name == "nt":
+        # The window work (closing / opening Edge, asking Windows about processes) takes many seconds on Karaoke Go's
+        # Atom, longer than the app waited: the window changed but the card never heard back (Andrew, Dec 16 1 am: "on
+        # versus off nothing changes, the green doesn't change"). So it runs on its own and the answer comes at once.
+        threading.Thread(target=corner_apply, args=(dict(j), reopen), daemon=True).start()
     return corner_view()
+
+
+def corner_apply(j, reopen):
+    with CORNER_LOCK:
+        alive = CORNER_P is not None and CORNER_P.poll() is None
+        if not CORNER["on"]:
+            corner_kill()
+            CORNER_WIN.clear()
+        elif (reopen and any(k in j for k in ("site", "url", "on"))) or not alive:
+            if alive and "on" in j and not any(k in j for k in ("site", "url")):
+                corner_place(activate=bool(j.get("big")))      # already open and nothing to load: just place it
+            else:
+                corner_open()
+        else:
+            corner_place(activate=bool(j.get("big")))
+    if "sound" in j and CORNER["on"]:
+        corner_sound()
 
 
 def corner_loop():
@@ -3900,10 +3908,11 @@ def corner_loop():
                     corner_open()
                 elif CORNER["on"] and alive:
                     corner_place()
-                    corner_sound()
-                elif not CORNER["on"] and time.time() - CORNER_SND.get("idle_at", 0) > 10:
-                    CORNER_SND["idle_at"] = time.time()     # game off: still make sure the TV page isn't left muted
-                    corner_sound()
+            if CORNER["on"]:
+                corner_sound()                              # (outside the lock: slow on Karaoke Go, blocked taps)
+            elif time.time() - CORNER_SND.get("idle_at", 0) > 10:
+                CORNER_SND["idle_at"] = time.time()         # game off: still make sure the TV page isn't left muted
+                corner_sound()
         except Exception as e:
             log("corner_loop:", e)
             time.sleep(5)
