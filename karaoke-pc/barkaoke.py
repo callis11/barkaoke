@@ -3479,6 +3479,12 @@ def corner_loop():
             time.sleep(5)
 
 
+def spotify_pids():
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process Spotify -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }"],
+                       capture_output=True, text=True, timeout=20)
+    return {int(x) for x in r.stdout.split() if x.strip().isdigit()}
+
+
 def jukebox_pc(on):
     """Jukebox on this PC (Spotify's own app plays): {"on": true} ends the open mic's song right away (a singer's
     song is left alone), stops the open mic starting another, and brings the Spotify app to the front (opening it if
@@ -3500,10 +3506,7 @@ def jukebox_pc(on):
         return out
     try:
         if on:
-            pids = set()
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process Spotify -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }"],
-                               capture_output=True, text=True, timeout=20)
-            pids = {int(x) for x in r.stdout.split() if x.strip().isdigit()}
+            pids = spotify_pids()
             if not pids:
                 os.startfile("spotify:")                           # not running: open it (it comes up in front by itself)
                 out["spotify"] = "opened"
@@ -3515,13 +3518,29 @@ def jukebox_pc(on):
                     if u.IsIconic(hwnd):
                         u.ShowWindow(hwnd, 9)                      # (it was minimised: restore)
                     u.ShowWindow(hwnd, 3)                          # full screen size
+                    u.keybd_event(0x12, 0, 0, 0)
+                    u.keybd_event(0x12, 0, 2, 0)
                     out["spotify"] = "front" if to_front(hwnd) else "behind"
                 else:
                     os.startfile("spotify:")                       # running in the tray only: this brings its window up
                     out["spotify"] = "shown"
         else:
+            # (v134 on the real PC: bringing the TV page forward was refused by Windows, so Spotify stayed on top.
+            #  Now Spotify's window is minimised first; the TV page under it shows either way.)
+            pids = spotify_pids()
+            mins = 0
+            for w in browser_windows():
+                if w["pid"] in pids and w["area"] > 20000:
+                    win_api().ShowWindow(w["hwnd"], 6)             # SW_MINIMIZE
+                    mins += 1
+            out["spotify_minimised"] = mins
             k = kiosk_window(browser_windows())
-            out["tv_page"] = bool(k) and to_front(k["hwnd"])
+            out["tv_page_found"] = bool(k)
+            if k:
+                u = win_api()
+                u.keybd_event(0x12, 0, 0, 0)                       # (a tap of Alt: Windows then lets this program
+                u.keybd_event(0x12, 0, 2, 0)                       #  pick the front window)
+                out["tv_page"] = to_front(k["hwnd"])
     except Exception as e:
         out["error"] = str(e)[:160]
     log("jukebox on the PC:", json.dumps(out))
