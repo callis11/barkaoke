@@ -1,0 +1,29 @@
+# STATUS — what's true right now (keep this short; history lives in HANDOFF.md)
+
+_Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever something here changes._
+
+## The two karaoke PCs (same program, `pc-version.txt`; Karaoke Go = `travel.json` with "home")
+| | Bar PC (basement) | Karaoke Go (travel) |
+|---|---|---|
+| Hardware | wo-we P7, Ryzen, 16 GB | Z83-V, Atom x5, 4 GB — weak, keep it light |
+| Address at home | 192.168.4.100 (:5555 player, :80 front door) | 192.168.4.90 (:5555 player, :8080 phone app) |
+| Songs | C:\Users\karaoke\karaoke-songs (~4,500) | D:\karaoke-songs (250 GB card), copies from home over Tailscale |
+| Word timing | does it all | none (asks home) |
+| Phone app | served by the ticker Pi (192.168.5.0) | served by itself (stand-in), admin PIN |
+| Game in the corner | works, mute works (v140) | works on 155: muted, found by profile (v153) |
+
+## Rules that bite
+- Push code, then bump `pc-version.txt`. Both PCs take files from the exact commit (since 129), so it's safe together.
+- Check `http://<pc>:5555/api/info` → `version` + `code` (sha1 of barkaoke.py) to know what's really running.
+- Karaoke Go: no PowerShell process lookups in loops (they never answer on the Atom): use psutil (`procs_psutil`, `kill_profile`, `browser_profile`).
+- Karaoke Go's mouse / window / sound controls answer only through its PIN app (v156). Reading `/api/info`, `/api/corner` is open.
+- App pages must parse as ES2019 (old iPad mini 2): no `??`, `?.`; iPad copies via `bar-ticker/tools/ipad/build.py`.
+- Fire TV: 192.168.4.33 (reserved in eero), ADB allowed. TV is sent "home" only when leaving Karaoke on the TV.
+- Andrew wants: plain English, push without asking (just tell), HANDOFF updated every change.
+
+## Open right now
+- Karaoke Go: set Windows to the TV's recommended resolution (1680x1050 is cropped); QR code was blank (v155 draws canvases without the GPU) — confirm.
+- Karaoke Go crashes ("page having a problem", STATUS_ACCESS_VIOLATION): v152 restarts the screens by itself and logs memory; watch `/api/info` → `tv_fixes`, `mem`.
+- Waiting on Andrew's OK: Windows speed settings on Karaoke Go (power plan, Search indexing, SysMain, visual effects, background apps).
+- Planned, not built: no automatic updates on Karaoke Go away from home Wi-Fi; backup song source when home can't be reached; mic box decision (see HANDOFF).
+- Bar audio: a mixer is planned (PC 3.5 mm + TV 3.5 mm + mic). Until the PC's jack is cabled, "Karaoke on the ticker" has no PC sound.
