@@ -87,6 +87,97 @@ BIN = r"C:\ProgramData\karaoke\bin"
 YTDLP = tool("ytdlp", [os.path.join(BIN, "yt-dlp.exe")]) if os.name == "nt" else tool("ytdlp", [shutil.which("yt-dlp") or ""])
 FFMPEG = tool("ffmpeg")
 os.environ["PATH"] = BIN + os.pathsep + os.path.dirname(FFMPEG) + os.pathsep + os.environ.get("PATH", "")
+# ---- a travelling player keeps its songs on its second drive (Karaoke Go, Dec 16 2026) ----
+# Andrew: Karaoke Go's C: drive is only 56 GB and was under 20 GB free with song copies; "change this karaoke go to
+# copy to the D drive now and not the C drive so we leave the C drive just for processing". On a traveller (travel.json
+# has "home") with a D: (or another) drive of 30 GB+ and no "songs" of its own in travel.json: the songs folder is
+# <drive>:\karaoke-songs. The first start moves what is on C: over (robocopy /MOVE; the songs are only copies, home
+# has every original) and fixes the file paths in library.json. Notes in SONGS_MOVE (shown in /api/info as
+# "songs_move"). If that drive is missing at a later start (card pulled out), C: is used and the songs come again
+# from home as they are picked.
+SONGS_MOVE = {}
+
+
+def songs_drive():
+    """The drive for a traveller's songs: the first fixed / removable drive other than C: with 30 GB or more."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    for letter in "DEFGH":
+        root = letter + ":\\"
+        try:
+            kind = ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(root))
+            if kind not in (2, 3):                             # removable (an SD card) or fixed
+                continue
+            if shutil.disk_usage(root).total >= 30e9:
+                return root
+        except Exception:
+            continue
+    return None
+
+
+def songs_to_drive():
+    old = CFG["songs"]
+    if not str(CFG.get("home") or "") or os.name != "nt":
+        return
+    try:
+        with open(os.path.join(os.path.dirname(HERE), "travel.json"), encoding="utf-8-sig") as f:
+            if json.load(f).get("songs"):
+                return                                         # (a songs folder was set by hand: leave it)
+    except Exception:
+        pass
+    root = songs_drive()
+    if not root:
+        SONGS_MOVE["note"] = "no second drive of 30 GB or more: songs stay on C:"
+        return
+    new = os.path.join(root, "karaoke-songs")
+    CFG["songs"] = new
+    SONGS_MOVE.clear()
+    SONGS_MOVE.update(drive=root, folder=new)
+    if os.path.normcase(os.path.abspath(old)) == os.path.normcase(os.path.abspath(new)) or not os.path.isdir(old):
+        return
+    if not any(os.scandir(old)):
+        return
+    size = sum(os.path.getsize(os.path.join(dp, fn)) for dp, _, fns in os.walk(old) for fn in fns)
+    free = shutil.disk_usage(root).free
+    if size + 3e9 > free:
+        SONGS_MOVE["note"] = "not enough room on %s for the songs on C: (%.1f GB): new songs go there, old ones stay" % (root, size / 1e9)
+        CFG["songs"] = old
+        return
+    os.makedirs(new, exist_ok=True)
+    t0 = time.time()
+    r = subprocess.run(["robocopy", old, new, "/E", "/MOVE", "/R:1", "/W:1", "/NFL", "/NDL", "/NP", "/NJH", "/NJS"],
+                       capture_output=True, text=True, timeout=6 * 3600)
+    SONGS_MOVE.update(moved_gb=round(size / 1e9, 1), secs=int(time.time() - t0), robocopy=r.returncode)
+    if r.returncode >= 8:                                      # robocopy: 8 and up = something failed
+        SONGS_MOVE["note"] = "the move stopped part way (robocopy %d): the rest moves at the next start" % r.returncode
+    # library.json and its spare listed the old place: point them at the new one
+    for name in ("library.json", "library.bak.json"):
+        path = os.path.join(new, name)
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                lib = json.load(f)
+            items = lib.values() if isinstance(lib, dict) else lib
+            n = 0
+            for e in items:
+                fp = e.get("file") if isinstance(e, dict) else None
+                if fp and os.path.normcase(fp).startswith(os.path.normcase(old)):
+                    e["file"] = new + fp[len(old):]
+                    n += 1
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(lib, f)
+            os.replace(path + ".tmp", path)
+            SONGS_MOVE[name] = n
+        except Exception as e:
+            SONGS_MOVE[name] = "not fixed: " + str(e)[:80]
+
+
+try:
+    songs_to_drive()
+except Exception as _e:
+    SONGS_MOVE["error"] = str(_e)[:160]
 os.makedirs(CFG["songs"], exist_ok=True)
 LIB_FILE = os.path.join(CFG["songs"], "library.json")
 
@@ -2847,7 +2938,7 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, out)
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in lib_items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
-            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "songs_move": SONGS_MOVE, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
                                     "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
                                     "mend_left": sum(1 for y, v in lib_items() if not v.get("channel") and not v.get("mend")),   # rebuilt songs still waiting for their details
                                     "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is
