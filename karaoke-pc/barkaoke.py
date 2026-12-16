@@ -3857,6 +3857,38 @@ def sound_sessions():
     return out
 
 
+PROFILE_OF = {}                                           # pid -> "corner" / "tv" / "" (cached; a pid's profile never changes)
+
+
+def browser_profile(pid):
+    """Which of our two browsers a sound helper belongs to: "corner" (the game window), "tv" (the TV page) or "".
+    Read straight from the process and its parents with psutil: its own command line, or a parent's, names the
+    profile folder. Karaoke Go, Dec 16 11:46 am: the game was still heard while muted; Windows listed two Edge sound
+    sessions, but the PowerShell process lookups (slow on the Atom) had found none of the game's processes, so
+    nothing was muted. This needs no PowerShell."""
+    if pid in PROFILE_OF:
+        return PROFILE_OF[pid]
+    kind = ""
+    try:
+        import psutil
+        pr = psutil.Process(pid)
+        for p in [pr] + pr.parents():
+            try:
+                cl = " ".join(p.cmdline()).lower()
+            except Exception:
+                continue
+            if "corner-browser" in cl:
+                kind = "corner"
+                break
+            if "tv-browser" in cl:
+                kind = "tv"
+                break
+    except Exception:
+        return ""                                            # (not cached: try again next round)
+    PROFILE_OF[pid] = kind
+    return kind
+
+
 def corner_sound():
     """The game window's sound on or off without touching the page (Andrew, Dec 15: "Game mute and game unmute reset
     game on corner": v126-139 reopened the window with/without --mute-audio). Windows keeps a sound "session" per
@@ -3888,14 +3920,20 @@ def corner_sound():
                 pr = ses.Process
                 if not pr:
                     continue
-                seen.append([pr.pid, ses.name, ses.dev[:24]])
-                if pr.pid in pids:
+                prof = browser_profile(pr.pid) if ses.name in ("msedge.exe", "chrome.exe") else ""
+                seen.append([pr.pid, ses.name, ses.dev[:24], prof])
+                if prof == "tv":                                # the TV page's sound: never left muted
+                    if ses.SimpleAudioVolume.GetMute():
+                        ses.SimpleAudioVolume.SetMute(0, None)
+                        freed += 1
+                    continue
+                if prof == "corner" or pr.pid in pids:
                     n += 1
                     vol = ses.SimpleAudioVolume
                     if bool(vol.GetMute()) != want_mute:
                         vol.SetMute(1 if want_mute else 0, None)
                         changed += 1
-                elif ses.name in ("msedge.exe", "chrome.exe") and ses.SimpleAudioVolume.GetMute():
+                elif ses.name in ("msedge.exe", "chrome.exe") and not prof and ses.SimpleAudioVolume.GetMute():
                     others.append(ses)
             except Exception:
                 pass
