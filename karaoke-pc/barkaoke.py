@@ -2837,6 +2837,8 @@ CORNER_SITES = {
 CORNER_SIZES = {"s": 0.25, "m": 0.33, "l": 0.42}         # width, as a share of the screen (16:9 picture)
 CORNER = {"on": False, "site": "yttv", "url": "", "spot": "br", "size": "m", "sound": False, "big": False, "favs": [],
           "recipe": None}
+if HOME:                                                 # Karaoke Go (Atom, 4 GB): start small, top left (Andrew's spot).
+    CORNER.update(spot="tl", size="s")                   # A small picture also makes the service pick a lighter stream.
 CORNER_P = None
 CORNER_LOCK = threading.RLock()
 CORNER_MSG = [""]
