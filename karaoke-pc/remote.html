@@ -106,9 +106,13 @@
     if (quick) send({click: fingers > 1 ? "right" : "left"});
     fingers = 0;
   }
-  pad.addEventListener("touchstart", down, false);
-  pad.addEventListener("touchmove", move, false);
-  pad.addEventListener("touchend", up, false);
+  // (passive: false, and a block on the whole page while a finger is on the pad: else iPhone / iPad Safari scrolls the
+  //  page instead of moving the mouse. Andrew, Dec 15: "Just move app screen up and down")
+  var NP = {passive: false};
+  pad.addEventListener("touchstart", down, NP);
+  pad.addEventListener("touchmove", move, NP);
+  pad.addEventListener("touchend", up, NP);
+  document.addEventListener("touchmove", function (e) { if (last) e.preventDefault(); }, NP);
   pad.addEventListener("touchcancel", function () { last = null; pad.className = ""; }, false);
   pad.addEventListener("mousedown", down, false);
   window.addEventListener("mousemove", function (e) { if (last && !e.touches) move(e); }, false);
