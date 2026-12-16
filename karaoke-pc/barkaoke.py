@@ -3357,6 +3357,39 @@ def corner_kill():
             log("corner close:", e)
 
 
+LOCATION_SITES = ["https://tv.youtube.com:443,*", "https://www.youtube.com:443,*", "https://www.espn.com:443,*",
+                  "https://www.peacocktv.com:443,*", "https://www.primevideo.com:443,*", "https://www.netflix.com:443,*"]
+
+
+def corner_allow_location():
+    """Location allowed for the streaming sites in the game window's own browser profile, written into its settings
+    file while it is closed. YouTube TV checks where you are (local channels) and kept asking on Karaoke Go (Dec 16:
+    "YouTube keep asking me about my location"); the answer to that prompt is now already "allow". Windows' own
+    location setting still has to be on for the browser to get a place."""
+    path = os.path.join(HERE, "corner-browser", "Default", "Preferences")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path, encoding="utf-8") as f:
+                pref = json.load(f)
+        except (OSError, ValueError):
+            pref = {}
+        ex = pref.setdefault("profile", {}).setdefault("content_settings", {}).setdefault("exceptions", {})
+        geo = ex.setdefault("geolocation", {})
+        changed = False
+        for site in LOCATION_SITES:
+            if (geo.get(site) or {}).get("setting") != 1:
+                geo[site] = {"last_modified": "13400000000000000", "setting": 1}
+                changed = True
+        if changed:
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(pref, f)
+            os.replace(path + ".tmp", path)
+            log("game window: location allowed for the streaming sites")
+    except Exception as e:
+        log("corner_allow_location:", e)
+
+
 def corner_open():
     global CORNER_P
     if os.name != "nt":
@@ -3369,6 +3402,7 @@ def corner_open():
         CORNER_MSG[0] = "No Edge or Chrome on this PC"
         return
     corner_kill()
+    corner_allow_location()
     x, y, w, h = corner_rect()
     args = [exe, "--app=" + corner_url(), "--user-data-dir=" + os.path.join(HERE, "corner-browser"),
             "--window-position=%d,%d" % (x, y), "--window-size=%d,%d" % (w, h), "--no-first-run",
