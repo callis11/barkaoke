@@ -17,6 +17,7 @@ _Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever someth
 - Check `http://<pc>:5555/api/info` → `version` + `code` (sha1 of barkaoke.py) to know what's really running.
 - Karaoke Go: no PowerShell process lookups in loops (they never answer on the Atom): use psutil (`procs_psutil`, `kill_profile`, `browser_profile`).
 - Karaoke Go's mouse / window / sound controls answer only through its PIN app (v156). Reading `/api/info`, `/api/corner` is open.
+- Mouse pointer: Windows hides it when no real mouse is plugged in. Both PCs have a USB mouse attached for this (Andrew's choice); Mouse Keys stays off.
 - App pages must parse as ES2019 (old iPad mini 2): no `??`, `?.`; iPad copies via `bar-ticker/tools/ipad/build.py`.
 - Fire TV: 192.168.4.33 (reserved in eero), ADB allowed. TV is sent "home" only when leaving Karaoke on the TV.
 - Andrew wants: plain English, push without asking (just tell), HANDOFF updated every change.
