@@ -4201,6 +4201,22 @@ def quiet_now():
     return out
 
 
+def spotify_mute(mute):
+    """The Spotify app's own sound on this PC off (karaoke) or on (jukebox on the PC). A backstop to the ticker pausing
+    Spotify: once the karaoke came back and Spotify played on under it (Andrew, Dec 16 8:25 pm). Counts the sessions."""
+    n = 0
+    try:
+        import comtypes
+        comtypes.CoInitialize()
+        for ses in sound_sessions():
+            if ses.name == "spotify.exe":
+                ses.SimpleAudioVolume.SetMute(1 if mute else 0, None)
+                n += 1
+    except Exception as e:
+        log("spotify_mute:", e)
+    return n
+
+
 def jukebox_pc(on):
     """Jukebox on this PC (Spotify's own app plays): {"on": true} ends the open mic's song right away (a singer's
     song is left alone), stops the open mic starting another, and brings the Spotify app to the front (opening it if
@@ -4220,6 +4236,7 @@ def jukebox_pc(on):
             out["singer_on"] = bool(STATE["now"])
     if os.name != "nt":
         return out
+    out["spotify_muted"] = spotify_mute(not on)
     try:
         if on:
             pids = spotify_pids()
