@@ -90,6 +90,11 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v163 (Dec 17, 1:50 am) -- retired copies deleted after a month (Andrew's OK)
+retired_clean() runs every 10 min: songs\retired\_when.json records when each file arrived (os.replace keeps the old
+file date, so mtime can't be used); anything there over RETIRED_DAYS (30) is deleted. Files already in retired start
+their 30 days on first sight.
+
 ## v162 (Dec 17, 1:45 am) -- one copy of each song (Andrew's rule)
 Andrew OK'd: clear the extra copies and make it the rule going forward. purge_doubles() runs every 10 min with
 scan_library/purge_junk: groups LIB by (kind, song_key = squeezed song_name), only names with "Artist - Song", keeps the

@@ -1131,6 +1131,45 @@ def purge_doubles():
         log(f"doubles: {moved} extra copies moved to 'retired'")
 
 
+RETIRED_DAYS = 30
+
+
+def retired_clean():
+    """Andrew, Dec 17: retired copies are deleted for good a month after they were retired. A moved file keeps its
+    old date, so the day each one arrived is written down in retired\\_when.json (files already there start their
+    month the first time this sees them)."""
+    dest = os.path.join(CFG["songs"], "retired")
+    if not os.path.isdir(dest):
+        return
+    book = os.path.join(dest, "_when.json")
+    try:
+        with open(book, encoding="utf-8") as f:
+            when = json.load(f)
+    except Exception:
+        when = {}
+    now, gone, keep = time.time(), 0, {}
+    for name in os.listdir(dest):
+        path = os.path.join(dest, name)
+        if name == "_when.json" or not os.path.isfile(path):
+            continue
+        t = float(when.get(name) or now)
+        if now - t > RETIRED_DAYS * 86400:
+            try:
+                os.remove(path)
+                gone += 1
+                continue
+            except Exception:
+                pass                                          # open somewhere: next round
+        keep[name] = t
+    try:
+        with open(book, "w", encoding="utf-8") as f:
+            json.dump(keep, f)
+    except Exception:
+        pass
+    if gone:
+        log(f"retired: {gone} copies older than {RETIRED_DAYS} days deleted")
+
+
 def retire(base):
     """A worse version of a song we now have a better one of: move it out of the way (kept in 'retired', not deleted)."""
     yt = yt_of(base)
@@ -4497,7 +4536,7 @@ def main():
         threading.Thread(target=travel_words_server, daemon=True).start()
     else:
         threading.Thread(target=fill_twins, daemon=True).start()
-    threading.Thread(target=lambda: [(scan_library(), purge_junk(), purge_doubles(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
+    threading.Thread(target=lambda: [(scan_library(), purge_junk(), purge_doubles(), retired_clean(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
     srv.serve_forever()
 
 
