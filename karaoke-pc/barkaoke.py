@@ -1315,12 +1315,32 @@ def open_mic_pick():
             pool = mine
     # music videos first: a lyric video has its own words printed on it (Andrew, Dec 13: "I'm a Song" had them)
     pool = [y for y in pool if not LYRIC_VID.search(LIB[y].get("title") or "")] or pool
+    # never somebody else singing it or a concert take (Andrew, Dec 17: a fan upload of "Nine Ball", album picture,
+    # shorter than the record, so the words drifted)
+    pool = [y for y in pool if not (someone_else(LIB[y].get("title"), LIB[y].get("channel")) or not_the_record(LIB[y].get("title")))] or pool
+    # one upload per song (Andrew, Dec 17: "why are we doubling songs?"): the owner's pick, else the artist's own
+    # channel / label / VEVO, else the one with the most details. Recent plays are counted by song, not by upload.
+    best = {}
+    for y in pool:
+        v = LIB[y]
+        k = norm(song_name(v.get("title"))).replace(" ", "").replace("'", "") or y
+        sc = (y in TRIES.get("_chosen", []), trusted_channel(v.get("title"), v.get("channel")), bool(v.get("channel")))
+        if k not in best or sc > best[k][0]:
+            best[k] = (sc, y)
+    keyof = {}
+    for y, v in LIB.items():
+        keyof[y] = norm(song_name(v.get("title"))).replace(" ", "").replace("'", "") or y
+    pool = [b[1] for b in best.values()]
     # not the ones just played. A short list (the basement's hits, a genre with few songs) comes round again sooner
     # instead of running out and playing something else: only its most recent two thirds are left out.
-    inpool = set(pool)
-    played = [y for y in STATE["open_mic_recent"][::-1] + [e.get("yt") for e in STATE["history"][:20]] if y in inpool]
+    played, seen = [], set()
+    for y in STATE["open_mic_recent"][::-1] + [e.get("yt") for e in STATE["history"][:20]]:
+        k = keyof.get(y)
+        if k and k in best and k not in seen:
+            seen.add(k)
+            played.append(k)
     recent = set(played[:min(60, len(pool) * 2 // 3)])
-    pool = [y for y in pool if y not in recent]
+    pool = [y for y in pool if keyof.get(y) not in recent]
     if not pool:
         return None
     y = random.choice(pool)

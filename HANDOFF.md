@@ -90,6 +90,12 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v160 (Dec 17, 1:35 am) -- open mic plays one upload per song
+Andrew: open mic played "Zach Bryan - Nine Ball" from a fan upload (album picture, 170 s vs the record's 191 s, so the
+words drifted), and asked "why are we doubling songs?". The PC had several uploads of the same song and open_mic_pick()
+chose by YouTube id, so each copy was its own pick. Now: drops somebody-else / concert takes, keeps one upload per song
+(owner's pick > trusted channel > has channel info), and counts recent plays by song. Guest "ready" list already did this.
+
 ## WHERE THINGS STAND (Dec 13, 1:45 pm) -- read this first
 - **THE BASEMENT'S SOUND WIRING IS ABOUT TO CHANGE (the speaker chat, midnight Dec 14 -> 15). No code in this entry; parts are ordered, nothing is rewired yet.** Read with "Version 124" below.
   - **The problem that was left:** hiss ("white noise") in the speakers. Andrew: "If I don't keep the Pyle up some you can['t] hear the mic." The Pyle's MIC input has a noisy booster; the higher its knob, the louder the hiss. He got frustrated ("so frustrated"); he wants "something easy and fun" and the hiss gone. Budget he gave for any new box: $125, small, behind the TV.

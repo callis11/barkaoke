@@ -28,3 +28,4 @@ _Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever someth
 - Waiting on Andrew's OK: Windows speed settings on Karaoke Go (power plan, Search indexing, SysMain, visual effects, background apps).
 - Planned, not built: no automatic updates on Karaoke Go away from home Wi-Fi; backup song source when home can't be reached; mic box decision (see HANDOFF).
 - Bar audio: a mixer is planned (PC 3.5 mm + TV 3.5 mm + mic). Until the PC's jack is cabled, "Karaoke on the ticker" has no PC sound.
+- Open mic picks one upload per song: the owner's pick, else the artist's own channel/label/VEVO; never a cover or concert take (v160).
