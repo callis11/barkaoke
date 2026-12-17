@@ -90,6 +90,11 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v161 (Dec 17, 1:40 am) -- TV words follow a swap to another upload
+Andrew: after the swap to the good "Nine Ball", the ticker's words were right on but the TV's were way off. tv.html
+cached the words by title only, so the same title on a new upload kept the old upload's timing. The ticker already
+re-asks when the file changes. Now the TV's words key is title + YouTube id + file, and a late answer for the old one is dropped.
+
 ## v160 (Dec 17, 1:35 am) -- open mic plays one upload per song
 Andrew: open mic played "Zach Bryan - Nine Ball" from a fan upload (album picture, 170 s vs the record's 191 s, so the
 words drifted), and asked "why are we doubling songs?". The PC had several uploads of the same song and open_mic_pick()
