@@ -1923,6 +1923,9 @@ def audio_do(fn):
             comtypes.CoUninitialize()
 
 
+AUDIO_FIX = {}
+
+
 def audio_view():
     """{"ok", "devices": [{"id", "name", "kind", "on"}], "volume": 0-100 or None, "muted"} ("on" = sound goes there now)."""
     def go(AU, EDataFlow, DEVICE_STATE, ERole):
@@ -1938,10 +1941,32 @@ def audio_view():
             devs.append({"id": d.id, "name": name, "kind": audio_kind(name), "on": d.id == cur_id, "plugged": bool(plugged)})
         devs.sort(key=lambda x: not x["plugged"])
         vol = muted = None
+        chans = None
         if cur:
             ev = cur.EndpointVolume
             vol, muted = int(round(ev.GetMasterVolumeLevelScalar() * 100)), bool(ev.GetMute())
-        return {"ok": True, "devices": devs, "volume": vol, "muted": muted}
+            # left / right balance (Andrew, Dec 16 11:20 pm: only one speaker played from the PC's 3.5 mm into the
+            # mixer, other cords the same): a balance set off to one side is put back to even here
+            try:
+                n = int(ev.GetChannelCount())
+                chans = [int(round(ev.GetChannelVolumeLevelScalar(i) * 100)) for i in range(n)]
+                if n >= 2 and max(chans) - min(chans) > 2:
+                    for i in range(n):
+                        ev.SetChannelVolumeLevelScalar(i, 1.0, None)
+                    log("sound: the balance was", chans, "- put back to even")
+                    chans = [int(round(ev.GetChannelVolumeLevelScalar(i) * 100)) for i in range(n)]
+                    AUDIO_FIX["balance"] = time.strftime("%H:%M:%S")
+            except Exception as e:
+                chans = "?" + str(e)[:40]
+        mono = None
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Multimedia\Audio") as k:
+                mono = bool(winreg.QueryValueEx(k, "AccessibilityMonoMixState")[0])
+        except Exception:
+            pass
+        return {"ok": True, "devices": devs, "volume": vol, "muted": muted, "channels": chans, "mono": mono,
+                "balance_fixed": AUDIO_FIX.get("balance")}
     try:
         return audio_do(go)
     except Exception as ex:
