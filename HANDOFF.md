@@ -90,6 +90,14 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v162 (Dec 17, 1:45 am) -- one copy of each song (Andrew's rule)
+Andrew OK'd: clear the extra copies and make it the rule going forward. purge_doubles() runs every 10 min with
+scan_library/purge_junk: groups LIB by (kind, song_key = squeezed song_name), only names with "Artist - Song", keeps the
+best by keep_score (owner's pick > guest's on-purpose pick > words good > artist/label/VEVO or known karaoke channel >
+channel known > rank) and retire()s the rest (moved to songs\retired, not deleted; upload added to _retired so it
+isn't fetched again by itself; never the playing/queued copy or a _chosen one). Before: 3,163 karaoke files / 3,053 songs,
+2,326 videos / 2,317 songs. Live takes ("(Live ...)") stay separate songs on purpose.
+
 ## v161 (Dec 17, 1:40 am) -- TV words follow a swap to another upload
 Andrew: after the swap to the good "Nine Ball", the ticker's words were right on but the TV's were way off. tv.html
 cached the words by title only, so the same title on a new upload kept the old upload's timing. The ticker already

@@ -1079,6 +1079,58 @@ def purge_junk():
                 log("junk upload retired:", x["title"], "/", x["channel"])
 
 
+def song_key(title):
+    """One song, however its uploads are titled ("Nine Ball (Official Audio) | Country Music" = "Nine Ball")."""
+    return norm(song_name(title)).replace(" ", "").replace("'", "")
+
+
+def keep_score(yt, x):
+    """Which copy of a song to keep (bigger wins): the owner's pick, a guest's on-purpose pick, words good to go,
+    the artist's own channel / label / VEVO (sing-alongs) or a known karaoke channel (karaoke), who posted it known,
+    and its search score last."""
+    ch = (x.get("channel") or "").lower()
+    if x.get("kind") == "karaoke":
+        good_ch = any(k in ch for k in KARAOKE_CHANNELS)
+    else:
+        good_ch = trusted_channel(x.get("title"), x.get("channel"))
+    try:
+        sc = rank({"title": x.get("title") or "", "channel": x.get("channel") or "", "duration": x.get("dur")}, x.get("kind") or "video")
+    except Exception:
+        sc = 0
+    return (yt in TRIES.get("_chosen", []), x.get("auto") is False, bool(WORDS_OK["ok"].get(yt)), bool(good_ch),
+            bool(x.get("channel")), sc)
+
+
+def purge_doubles():
+    """The rule (Andrew, Dec 17): one copy of each song per kind (one karaoke track, one sing-along). The best copy
+    (keep_score) stays; the others go to 'retired' (moved, not deleted) and that upload is never fetched again by
+    itself. Runs every 10 minutes, so a second copy that comes in later is sorted out too. A copy someone is about to
+    sing, or the owner's own pick, is never moved (retire() checks)."""
+    groups = {}
+    for yt, x in list(LIB.items()):
+        if x.get("kind") not in ("karaoke", "video") or not x.get("file") or not os.path.exists(x["file"]):
+            continue
+        if not re.search(r"\s[-–—]\s", song_name(x.get("title"))):
+            continue                                          # no artist in the name: two songs could share it, leave it
+        k = song_key(x.get("title"))
+        if k:
+            groups.setdefault((x["kind"], k), []).append((yt, x))
+    moved = 0
+    for (kind, k), lst in groups.items():
+        if len(lst) < 2:
+            continue
+        lst.sort(key=lambda p: keep_score(p[0], p[1]), reverse=True)
+        for yt, x in lst[1:]:
+            try:
+                if retire(x["file"]):
+                    moved += 1
+                    log("double:", kind, x.get("title"), "/", x.get("channel"), "-> kept", lst[0][1].get("title"), "/", lst[0][1].get("channel"))
+            except Exception as ex:                           # Windows won't move a file that's open: next round
+                log("double: couldn't move", x.get("title"), ex)
+    if moved:
+        log(f"doubles: {moved} extra copies moved to 'retired'")
+
+
 def retire(base):
     """A worse version of a song we now have a better one of: move it out of the way (kept in 'retired', not deleted)."""
     yt = yt_of(base)
@@ -4445,7 +4497,7 @@ def main():
         threading.Thread(target=travel_words_server, daemon=True).start()
     else:
         threading.Thread(target=fill_twins, daemon=True).start()
-    threading.Thread(target=lambda: [(scan_library(), purge_junk(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
+    threading.Thread(target=lambda: [(scan_library(), purge_junk(), purge_doubles(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
     srv.serve_forever()
 
 
