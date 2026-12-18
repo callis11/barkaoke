@@ -583,7 +583,7 @@ def search(q, kind):
     wait = dl_backlog() + dl_avg()
     for r in res:
         r.setdefault("thumb", f"https://i.ytimg.com/vi/{r['yt']}/mqdefault.jpg")
-        r["song"] = song_name(r["title"])
+        r["song"] = song_with_artist(r["title"], r.get("channel", ""))
         if r.get("have") and r["yt"] in WORDS_OK["ok"]:       # already on the PC: are its words good to go?
             r["words"] = WORDS_OK["ok"][r["yt"]]
         r["ready_in"] = 0 if r.get("have") else int(round(wait))
@@ -596,9 +596,23 @@ STATE = {"queue": [], "now": None, "volume": 0.8, "seq": 0, "cmd": None,      # 
          "quiet_since": time.time(), "open_mic_gap": 0.0, "open_mic_recent": []}
 
 
+def song_with_artist(title, channel=""):
+    """What the TV and phones show as the song. Song-only titles from an artist's own or "- Topic" channel
+    ("No Vacancy" on "Treaty Oak Revival - Topic") get the artist added (Andrew, Dec 18: the name was missing)."""
+    s = song_name(title)
+    if re.search(r"\s[-–—]\s", s) or not channel:
+        return s
+    a = re.sub(r"\s*-\s*topic$|vevo$|\s*(official|music|records|tv)$", "", channel.strip(), flags=re.I).strip()
+    if " " not in a:                                          # "BaileyZimmermanVEVO" -> "Bailey Zimmerman"
+        a = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", a)
+    if not a or len(a) > 40 or a.lower() in s.lower() or "karaoke" in a.lower() or "lyric" in a.lower():
+        return s
+    return f"{a} - {s}"
+
+
 def new_entry(who, yt, title, kind, channel="", dur=0):
     return {"id": uuid.uuid4().hex[:10], "who": (who or "").strip()[:30] or "Guest", "yt": yt, "title": title,
-            "song": song_name(title), "kind": kind, "channel": channel, "dur": dur, "added": time.time(),
+            "song": song_with_artist(title, channel), "kind": kind, "channel": channel, "dur": dur, "added": time.time(),
             "alt": None, "alt_kind": "video" if kind == "karaoke" else "karaoke", "status": "ready" if have(yt) else "getting",
             "progress": 0.0, "err": ""}
 
@@ -2366,7 +2380,7 @@ def swap(eid, yt, title="", channel="", dur=0):
             advance()
             e = n
         else:
-            e.update(yt=yt, title=title, song=song_name(title), channel=channel, dur=dur, alt=None,
+            e.update(yt=yt, title=title, song=song_with_artist(title, channel), channel=channel, dur=dur, alt=None,
                      status="ready" if have(yt) else "getting", progress=0.0, err="")
         if yt in LIB:
             LIB[yt]["auto"] = False

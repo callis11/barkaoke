@@ -90,6 +90,12 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v164 (Dec 18, 3:55 pm) -- song name shows the artist for song-only titles
+Andrew's photo: open mic showed just "No Vacancy" (upload titled "No Vacancy" on "Treaty Oak Revival - Topic").
+song_with_artist(title, channel) adds the artist from the channel (drops " - Topic", "VEVO", splits "BaileyZimmerman")
+when song_name() has no "Artist - Song" dash; skips karaoke/lyric channels. Used for the entry's "song" (new_entry, swaps)
+and search rows. song_name()/song_key() unchanged (keys and doubles grouping stay the same).
+
 ## v163 (Dec 17, 1:50 am) -- retired copies deleted after a month (Andrew's OK)
 retired_clean() runs every 10 min: songs\retired\_when.json records when each file arrived (os.replace keeps the old
 file date, so mtime can't be used); anything there over RETIRED_DAYS (30) is deleted. Files already in retired start
