@@ -90,6 +90,13 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## Dec 23 -- new Karaoke Go PC (Windows 11 25H2), replacing the Atom
+Andrew got a new PC for Karaoke Go; Tailscale already on it (shows as "karaokego", 100.64.147.108), old karaoke-go
+removed from Tailscale. setup-travel.ps1 now renames the PC to karaoke-go whatever it's called (was: only if "karaoke"),
+so setup-windows.ps1 + setup-travel.ps1 can run back to back in one window with one restart. Still to do by Andrew
+at the PC: run the combined line, restart, auto-login (netplwiz), Disable key expiry for karaoke-go, songs card/drive,
+TV resolution. Specs unknown yet: if >= 6 GB, apply.ps1 already keeps the full tools (only $small / $travel trim).
+
 ## v164 (Dec 18, 3:55 pm) -- song name shows the artist for song-only titles
 Andrew's photo: open mic showed just "No Vacancy" (upload titled "No Vacancy" on "Treaty Oak Revival - Topic").
 song_with_artist(title, channel) adds the artist from the channel (drops " - Topic", "VEVO", splits "BaileyZimmerman")

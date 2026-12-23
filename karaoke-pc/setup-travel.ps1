@@ -8,7 +8,8 @@
 #   Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/setup-travel.ps1 | iex
 #
 # What it changes on this PC:
-#   1. Its Windows name becomes "karaoke-go" if it is still called "karaoke" (two PCs with one name confuse a network).
+#   1. Its Windows name becomes "karaoke-go" (two PCs both called "karaoke" confuse a network). Safe to run right after
+#      setup-windows.ps1 in the same window: this rename replaces the "karaoke" one waiting for the restart.
 #   2. Tailscale keeps running when nobody is signed in, and this PC is called "karaoke-go" on it.
 #   3. C:\ProgramData\karaoke\travel.json is written: the address of the PC at home. That file is what makes the
 #      player a travelling player; delete it and restart to turn this back into an ordinary karaoke PC.
@@ -23,7 +24,7 @@ if (-not (Test-Path $ts)) {
 $homeName = if ($env:KARAOKE_HOME) { $env:KARAOKE_HOME } else { "karaoke-home" }
 $goName = if ($env:KARAOKE_GO) { $env:KARAOKE_GO } else { "karaoke-go" }
 $renamed = $false
-if ($env:COMPUTERNAME -ieq "karaoke") {
+if ($env:COMPUTERNAME -ine $goName) {          # any other name (a new PC, or "karaoke" from setup-windows) becomes karaoke-go; also overrides a rename still waiting for a restart
   try { Rename-Computer -NewName $goName -Force -ErrorAction Stop | Out-Null; $renamed = $true; Write-Host "this PC will be called '$goName' after a restart" } catch { Write-Host "couldn't rename this PC: $($_.Exception.Message)" -ForegroundColor Yellow }
 }
 $tsArgs = @("set", "--unattended=true", "--hostname=$goName")
