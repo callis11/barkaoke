@@ -1411,8 +1411,9 @@ def open_mic_pick():
     """A sing-along for the open mic: on the PC, its words checked, not one of the last 60 played, never a version the
     owner turned down. None if there's nothing like that. (Call with LOCK held.)"""
     bad = set(TRIES.get("_wrong", [])) | set(TRIES.get("_no_sound", []))
-    pool = [y for y, v in LIB.items() if v.get("kind") == "video" and WORDS_OK["ok"].get(y) == 1 and y not in bad
-            and v.get("file") and os.path.exists(v["file"])]
+    homeok = (TRAVEL.get("okmap") or (0, {}))[1] or {} if HOME else {}   # travelling: home's word finder checked them
+    pool = [y for y, v in LIB.items() if v.get("kind") == "video" and (WORDS_OK["ok"].get(y) == 1 or homeok.get(y) == 1)
+            and y not in bad and v.get("file") and os.path.exists(v["file"])]
     if OM.get("genres"):                                       # genres picked: only those (anything while there are too
         want = set(OM["genres"])                               # few of them to play: still being sorted, or a short list)
         mine = [y for y in pool if want & om_kinds(LIB[y], y)]
@@ -2487,7 +2488,7 @@ def remote_files():
 
 
 TRAVEL = {"at": 0.0, "ok": False, "songs": {}, "wf": {}, "want": {}, "err": "", "home_version": "",
-          "words": {}, "ready": (0.0, None), "okmap": (0.0, {}), "bad_since": time.time()}   # bad_since: home quiet since then
+          "words": {}, "ready": (0.0, None), "okmap": (0.0, {}), "omlist": (0.0, None), "bad_since": time.time()}   # bad_since: home quiet since then
 TRAVEL_NOW = threading.Event()                                # a guest just picked something: tell home now, not in 4 s
 
 
@@ -2544,6 +2545,53 @@ def travel_diag():
             "corner": {"on": CORNER.get("on"), "sound": CORNER.get("sound"), "big": CORNER.get("big"),
                        "title": w.get("title"), "snd": w.get("snd"), "snd_err": w.get("snd_err"), "found": w.get("found"),
                        "pids": sorted(corner_pids())[:12]}}
+
+
+def open_mic_list():
+    """Home: the sing-alongs the open mic plays here (words checked, one upload per song, the artist's own first),
+    for a travelling player to copy a stock of (Andrew, Dec 23: the new Karaoke Go had no open mic)."""
+    bad = set(TRIES.get("_wrong", [])) | set(TRIES.get("_no_sound", []))
+    best = {}
+    with LOCK:
+        for y, v in LIB.items():
+            if v.get("kind") != "video" or WORDS_OK["ok"].get(y) != 1 or y in bad or not v.get("file"):
+                continue
+            t = v.get("title") or ""
+            if LYRIC_VID.search(t) or someone_else(t, v.get("channel")) or not_the_record(t):
+                continue
+            k = song_key(t) or y
+            sc = (y in TRIES.get("_chosen", []), trusted_channel(t, v.get("channel")), bool(v.get("channel")))
+            if k not in best or sc > best[k][0]:
+                best[k] = (sc, {"yt": y, "title": t, "channel": v.get("channel", ""), "dur": v.get("dur", 0),
+                                "genre": v.get("genre", "")})
+    return [b[1] for b in best.values()]
+
+
+OM_STOCK = int(CFG.get("open_mic_stock", 150))
+
+
+def travel_stock():
+    """Travelling: keep a stock of open-mic songs copied from home (OM_STOCK, a few at a time, quietly behind guests'
+    picks), so the open mic plays from the first minute and keeps playing with no link home. Home's word checks
+    come along (okmap), so open_mic_pick takes them."""
+    while True:
+        time.sleep(20)
+        try:
+            if not TRAVEL.get("ok"):
+                continue
+            travel_cached("okmap", "/api/remote/ok", 120)
+            lst = travel_cached("omlist", "/api/remote/openmic", 3600) or []
+            with LOCK:
+                have_now = sum(1 for y, v in LIB.items() if v.get("kind") == "video" and v.get("file") and os.path.exists(v["file"]))
+                waiting = sum(1 for j in DL.jobs if j.get("low"))
+            if have_now >= OM_STOCK or waiting >= 3 or not lst:
+                continue
+            todo = [x for x in lst if not have(x["yt"])]
+            random.shuffle(todo)
+            for x in todo[:3]:
+                DL.want(x["yt"], x["title"], "video", x.get("channel", ""), x.get("dur", 0), low=True)
+        except Exception as ex:
+            log("open mic stock:", ex)
 
 
 def travel_trim():
@@ -3091,6 +3139,8 @@ class H(BaseHTTPRequestHandler):
                                     "listening": standin_listening(), "front": FRONT["ok"], "note": STANDIN["note"], "ips": sorted(my_ips())})
         if u.path == "/api/remote/files":                      # word finder: files a travelling player has in its line
             return self.reply(200, remote_files())
+        if u.path == "/api/remote/openmic":                    # a travelling player stocks its open mic from these
+            return self.reply(200, open_mic_list())
         if u.path == "/api/remote/ok":                         # a travelling player: {youtube id: 1 words good / 0 not yet}
             return self.reply(200, WORDS_OK["ok"])
         if u.path == "/api/remote/words":                      # a travelling player: a song's words, from this PC's word finder
@@ -4547,6 +4597,7 @@ def main():
     if HOME:                                                   # a travelling player: songs and words come from home
         log(f"this is a travelling player; home is {HOME}")
         threading.Thread(target=travel_loop, daemon=True).start()
+        threading.Thread(target=travel_stock, daemon=True).start()
         threading.Thread(target=travel_words_server, daemon=True).start()
     else:
         threading.Thread(target=fill_twins, daemon=True).start()

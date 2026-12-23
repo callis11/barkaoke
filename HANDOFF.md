@@ -90,6 +90,14 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v165 (Dec 23, noon) -- open mic on Karaoke Go
+New Karaoke Go (8 GB, 449 GB free on C:, travel ok, 0 songs) had no open mic: open_mic_pick only took videos with
+WORDS_OK==1 on the PC itself, and a traveller has no word finder and started empty. Now:
+- home: GET /api/remote/openmic = open_mic_list() (words-checked sing-alongs, one upload per song, artist first).
+- traveller: travel_stock() thread copies a stock of those (OM_STOCK = open_mic_stock, 150) 3 at a time as low jobs;
+  open_mic_pick also accepts home's okmap (TRAVEL["okmap"]) as "words checked". Open mic should start a few minutes
+  after the update. Both PCs need 165 (home serves the list).
+
 ## Dec 23 -- new Karaoke Go PC (Windows 11 25H2), replacing the Atom
 Andrew got a new PC for Karaoke Go; Tailscale already on it (shows as "karaokego", 100.64.147.108), old karaoke-go
 removed from Tailscale. setup-travel.ps1 now renames the PC to karaoke-go whatever it's called (was: only if "karaoke"),

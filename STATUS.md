@@ -31,3 +31,4 @@ _Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever someth
 - Open mic picks one upload per song: the owner's pick, else the artist's own channel/label/VEVO; never a cover or concert take (v160).
 - One copy of each song per kind (one karaoke track, one sing-along): extras move to the songs folder's "retired" folder every 10 min, best copy kept (v162).
 - The "retired" folder empties itself: each copy is deleted 30 days after it was retired (v163, Andrew OK'd).
+- Karaoke Go keeps a stock of ~150 open-mic songs copied from the bar PC, so open mic works there too (v165).
