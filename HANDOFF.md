@@ -90,6 +90,11 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v166 (Dec 23) -- open-mic stock: don't keep an empty list for an hour
+Right after the bar PC restarted for 165, its word checks weren't loaded yet, so /api/remote/openmic answered [] and
+Karaoke Go cached that for an hour. travel_stock now forgets an empty answer and asks again next round (20 s).
+Checked live: home's list has 3,086 songs once its word finder answers.
+
 ## v165 (Dec 23, noon) -- open mic on Karaoke Go
 New Karaoke Go (8 GB, 449 GB free on C:, travel ok, 0 songs) had no open mic: open_mic_pick only took videos with
 WORDS_OK==1 on the PC itself, and a traveller has no word finder and started empty. Now:

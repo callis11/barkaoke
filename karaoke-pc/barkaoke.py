@@ -2581,6 +2581,8 @@ def travel_stock():
                 continue
             travel_cached("okmap", "/api/remote/ok", 120)
             lst = travel_cached("omlist", "/api/remote/openmic", 3600) or []
+            if not lst:                                       # home just restarted (its word checks not in yet): ask again soon
+                TRAVEL["omlist"] = (0.0, None)
             with LOCK:
                 have_now = sum(1 for y, v in LIB.items() if v.get("kind") == "video" and v.get("file") and os.path.exists(v["file"]))
                 waiting = sum(1 for j in DL.jobs if j.get("low"))
