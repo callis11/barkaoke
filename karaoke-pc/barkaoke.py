@@ -51,8 +51,10 @@ CFG = {
     "open_tv": True,                                           # open the TV screen in a full-screen browser at start
     "intro_secs": 8,
     "fix_first": True,                                         # a sing-along with failing words is fixed before it plays, like a new song
-    "fix_wait": 420,                                           # ...but it's held this long at most
-    "words_wait": 120,                                         # up to this long on the "up next" card while the words get lined up                                           # the "up next" card between songs
+    "fix_wait": 900,                                           # ...but it's held this long at most (a safety net only)
+    "words_wait": 900,                                         # Andrew, Dec 24: a song never starts before its words are done.
+                                                               # 15 min is only a safety net; a word finder that stops answering
+                                                               # lets the song go at once (words_pending)                                         # up to this long on the "up next" card while the words get lined up                                           # the "up next" card between songs
     "height": 720,                                             # video size to download (the PC plays 720p smoothly)
     "open_mic": True,                                          # nobody in line: play sing-alongs, words on, anyone can grab a mic
     "open_mic_after": 45,                                      # ...this many seconds after the last singer's song ends

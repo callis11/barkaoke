@@ -90,6 +90,12 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v168 (Dec 24) -- a song waits for its words, no "starts anyway"
+Andrew: "On karaoke the song can't start until the words are done" and picked "keep waiting for words" (not start
+sooner). words_wait 120 -> 900 and fix_wait 420 -> 900 (safety nets only; words_pending() already lets a song go at
+once if the word finder stops answering). TV intro card: "It starts as soon as the words are ready" instead of the
+"Starts by itself in m:ss either way" clock. The open mic keeps playing while a guest's song waits, as before.
+
 ## v167 (Dec 24) -- music videos behind trivia on the TV
 Andrew: "On trivia, option play video on the background". OM["trivia_video"] (saved in open_mic.json, set through
 /api/open_mic, shown in om_view). trivia_watch() polls game_view() every 2 s into TRIV["on"]; trivia_bg() = option on

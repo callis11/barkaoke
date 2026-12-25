@@ -241,7 +241,7 @@ function show(st) {
       $("#inLeft").textContent = wl > 0 ? mmss(Math.ceil(wl)) : "…"; $("#inLeft").style.fontSize = "1.9vw";
       $("#inRing").style.setProperty("--p", Math.round(100 * (1 - wl / wt)));
       document.querySelector("#intro .kicker").textContent = wl > 0 ? (st.fixing ? "Getting the words right…" : "Lining up the words…") : "Almost there…";
-      $("#inWait").textContent = st.start_anyway > 0 ? `Starts by itself in ${mmss(Math.ceil(st.start_anyway))} either way` : "";
+      $("#inWait").textContent = "It starts as soon as the words are ready";   // no "starts anyway" clock: it waits for the words (Dec 24)
     } else {
       $("#inLeft").textContent = left; $("#inLeft").style.fontSize = "";
       $("#inRing").style.setProperty("--p", Math.round(100 * (st.intro_left || 0) / (st.intro_total || 8)));
