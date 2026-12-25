@@ -1468,8 +1468,9 @@ def watchdog():
                 if now is None:
                     if any(e["status"] == "ready" for e in STATE["queue"]):
                         advance()
-                    elif (OM.get("on", True) and time.time() - STATE["quiet_since"] >= STATE["open_mic_gap"]
-                          and time.time() - STATE.get("ticker_asked", 0) < 30):   # only on karaoke (Spotify jukebox: the PC stays quiet)
+                    elif (time.time() - STATE["quiet_since"] >= (min(STATE["open_mic_gap"], 5.0) if trivia_bg() else STATE["open_mic_gap"])
+                          and ((OM.get("on", True) and time.time() - STATE.get("ticker_asked", 0) < 30)   # only on karaoke (Spotify jukebox: the PC stays quiet)
+                               or trivia_bg())):                  # or behind trivia (Andrew, Dec 24), even with the open mic off
                         e = open_mic_pick()
                         if e:
                             STATE["now"] = e
@@ -1774,6 +1775,7 @@ def tv_state():
                 st["start_anyway"] = round(max(0.0, cap), 1)
             st["src"] = "/media/" + urllib.parse.quote(os.path.relpath(entry_file(now) or "", CFG["songs"]).replace("\\", "/"))
             st["seek"] = now.get("seek", 0.0)
+    st["trivia_bg"] = bool(trivia_bg() and st["now"] and st["now"].get("open_mic"))   # trivia over the open mic's video
     st["game"] = corner_tv()                               # the game in the corner: the page's cards step out from under it
     st["net"] = wifi_tv()                                  # Karaoke Go only: no network -> the TV says what to do
     return st
@@ -1862,10 +1864,10 @@ _GENRE_OF = [("country", r"country|americana|honky|bluegrass|cowboy"),
              ("pop", r"pop|dance|electronic|singer.?songwriter|adult contemporary|soundtrack|vocal|disco")]
 OM_FILE = os.path.join(CFG["songs"], "open_mic.json")
 OM = {"on": bool(CFG.get("open_mic", True)), "genres": [],        # no genres picked = any (random)
-      "hits": []}                                               # the songs played most in the basement, sent by the ticker
+      "hits": [], "trivia_video": False}                        # trivia_video: music videos play behind trivia on this TV                                               # the songs played most in the basement, sent by the ticker
 try:
     with open(OM_FILE, encoding="utf-8") as f:
-        OM.update({k: v for k, v in json.load(f).items() if k in ("on", "genres", "hits")})
+        OM.update({k: v for k, v in json.load(f).items() if k in ("on", "genres", "hits", "trivia_video")})
 except Exception:
     pass
 
@@ -1954,7 +1956,7 @@ def om_view():
                 if want & kinds:
                     mine += 1
         total = sum(1 for v in LIB.values() if v.get("kind") == "video")
-    return {"on": OM["on"], "picked": OM["genres"], "genres": [{"k": k, "name": nm, "songs": n.get(k, 0)} for k, nm in GENRES.items()],
+    return {"on": OM["on"], "trivia_video": bool(OM.get("trivia_video")), "trivia_on": TRIV["on"], "picked": OM["genres"], "genres": [{"k": k, "name": nm, "songs": n.get(k, 0)} for k, nm in GENRES.items()],
             "looked_up": known, "total": total, "hits": len(OM.get("hits") or []),
             "few": bool(want) and mine < FEW}                   # too few to play yet: the open mic plays anything
 
@@ -2866,6 +2868,25 @@ def game_view():
         return {"state": "off"}
 
 
+TRIV = {"on": False}
+
+
+def trivia_watch():
+    """Whether a trivia game shows on this TV (the stand-in runs it), every 2 s, so the open mic can play videos
+    behind it (OM["trivia_video"]) without asking over the network while holding the lock."""
+    while True:
+        try:
+            TRIV["on"] = game_view().get("state", "off") not in ("off", None)
+        except Exception:
+            TRIV["on"] = False
+        time.sleep(2)
+
+
+def trivia_bg():
+    """Music videos behind trivia: on, and a game is showing on this TV."""
+    return bool(OM.get("trivia_video") and TRIV["on"])
+
+
 def updates_view():
     """What the last updates did on this PC, for someone who can't open a PowerShell window on it: /api/updates.
     Which place sync.ps1 checks (the move from bar-ticker to barkaoke, Dec 12, 2026), whether the old address is
@@ -3328,6 +3349,8 @@ class H(BaseHTTPRequestHandler):
                             advance()                            # off: stop the song it's playing now
                     if "genres" in j:
                         OM["genres"] = [g for g in (j["genres"] or []) if g in GENRES]
+                    if "trivia_video" in j:                     # music videos behind trivia on this TV (Andrew, Dec 24)
+                        OM["trivia_video"] = bool(j["trivia_video"])
                     if isinstance(j.get("hits"), list):          # the ticker: the songs played most in the basement
                         hits = [{"track": str(h.get("track") or "")[:120], "artist": str(h.get("artist") or "")[:120]}
                                 for h in j["hits"][:200] if isinstance(h, dict) and h.get("track")]
@@ -4590,6 +4613,7 @@ def main():
     threading.Thread(target=genre_loop, daemon=True).start()
     threading.Thread(target=word_finder_loop, daemon=True).start()
     threading.Thread(target=standin_loop, daemon=True).start()
+    threading.Thread(target=trivia_watch, daemon=True).start()
     threading.Thread(target=corner_loop, daemon=True).start()
     threading.Thread(target=front_loop, daemon=True).start()
     srv = Server(("0.0.0.0", int(CFG["port"])), H)

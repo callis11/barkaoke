@@ -90,6 +90,14 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v167 (Dec 24) -- music videos behind trivia on the TV
+Andrew: "On trivia, option play video on the background". OM["trivia_video"] (saved in open_mic.json, set through
+/api/open_mic, shown in om_view). trivia_watch() polls game_view() every 2 s into TRIV["on"]; trivia_bg() = option on
+and a game showing. Watchdog: the open mic plays when trivia_bg() even with the open mic off or no ticker_asked, gap
+cut to 5 s. tv_state: trivia_bg when the playing song is an open-mic one. tv.html: trivia shows over the playing
+video (body.trivia-bg: translucent panel; words, song card, open-mic card hidden), video at 40% volume. A guest's
+song still takes the whole TV (trivia hides as before).
+
 ## v166 (Dec 23) -- open-mic stock: don't keep an empty list for an hour
 Right after the bar PC restarted for 165, its word checks weren't loaded yet, so /api/remote/openmic answered [] and
 Karaoke Go cached that for an hour. travel_stock now forgets an empty answer and asks again next round (20 s).

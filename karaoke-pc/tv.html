@@ -112,6 +112,9 @@
   .tvnext small { color:var(--dim); font-weight:600; }
   /* trivia on this TV: when the PC runs the phone pages itself (no ticker) and a game is on, between songs */
   #trivia { justify-content:flex-start; padding:4vw 5vw 3vw; }
+  /* music videos behind trivia (Andrew, Dec 24): the video shows through, its words and song cards step aside */
+  body.trivia-bg #trivia { background:linear-gradient(rgba(8,10,20,.72), rgba(8,10,20,.62)); }
+  body.trivia-bg .words, body.trivia-bg .now, body.trivia-bg .omUp, body.trivia-bg .tvstrip { opacity:0 !important; }
   #trivia .kicker { font-size:1.8vw; }
   #trivia .big { font-size:7vw; }
   .tq { font-size:3.7vw; font-weight:800; line-height:1.15; max-width:88vw; margin:2.2vw 0 2.4vw; min-height:8.6vw; display:flex; align-items:center; justify-content:center; }
@@ -224,7 +227,7 @@ function game(g) {
 function show(st) {
   game(st.game);
   $("#noNet").hidden = !(st.net && st.net.online === false && !st.net.busy);   // Karaoke Go only (the PC sends net)
-  const phase = st.phase; phaseNow = phase;
+  const phase = st.phase; phaseNow = phase; trivBg = !!st.trivia_bg;
   $("#idle").classList.toggle("hidden", phase !== "idle");
   $("#intro").classList.toggle("hidden", phase !== "intro");
   $("#idleList").innerHTML = st.next.length ? rows(st.next, 6) : "";
@@ -283,7 +286,7 @@ function play(st) {
     cur = null; src = "";
     return;
   }
-  v.volume = Math.max(0, Math.min(1, st.volume));
+  v.volume = Math.max(0, Math.min(1, st.volume)) * (st.trivia_bg ? 0.4 : 1);   // behind trivia: quieter, so the host can be heard
   if (st.src !== src || !cur || cur !== st.now.id) {           // a new song (or the other version of this one)
     cur = st.now.id; src = st.src; ended = false; err = null;
     const at = st.seek || 0;
@@ -445,7 +448,7 @@ setInterval(tick, 500); tick();
 // When there is no ticker (the PC taken to a friend's house, or the ticker unplugged) the PC runs the phone pages itself,
 // and the trivia game that used to show on the ticker's LEDs shows here: the join screen, each question with its four
 // answers and the clock, the right answer, the scores. Only between songs: a song always has the TV.
-let TG = {state: "off"}, tgKey = "", tgFinal = 0;
+let TG = {state: "off"}, tgKey = "", tgFinal = 0, trivBg = false;
 const TCOL = ["#ff4646", "#3c8cff", "#ffbe00", "#00dc6e"];           // A red, B blue, C gold, D green: the same as on the phones
 function triviaBoard(v, n, small) {
   const teams = v.teams_n && (v.teams || []).length;
@@ -458,7 +461,8 @@ function triviaDraw() {
   const v = TG, el = $("#trivia");
   tgFinal = v.state === "final" ? (tgFinal || Date.now()) : 0;
   // the final scores stay up for a minute, then the "grab the mic" screen is back (the host may never tap End)
-  const on = v.state && v.state !== "off" && phaseNow === "idle" && !(tgFinal && Date.now() - tgFinal > 60000);
+  const on = v.state && v.state !== "off" && (phaseNow === "idle" || (trivBg && phaseNow !== "intro")) && !(tgFinal && Date.now() - tgFinal > 60000);
+  document.body.classList.toggle("trivia-bg", !!(on && trivBg));
   el.classList.toggle("hidden", !on);
   if (!on) { tgKey = ""; return; }
   const left = Math.max(0, Math.ceil(v.left || 0));
