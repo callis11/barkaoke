@@ -90,6 +90,10 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v169 (Dec 25) -- bump only: Karaoke Go's stand-in gets the Top 10 counting fix
+No PC code change. apply.ps1 re-copies the stand-in's ticker.py from bar-ticker, which now counts plays even with
+no LED words (Karaoke Go's Top 10 and More faves never filled before). Songs count from now on; earlier ones are lost.
+
 ## v168 (Dec 24) -- a song waits for its words, no "starts anyway"
 Andrew: "On karaoke the song can't start until the words are done" and picked "keep waiting for words" (not start
 sooner). words_wait 120 -> 900 and fix_wait 420 -> 900 (safety nets only; words_pending() already lets a song go at
