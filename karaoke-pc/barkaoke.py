@@ -3635,8 +3635,10 @@ def corner_open():
             "--window-position=%d,%d" % (x, y), "--window-size=%d,%d" % (w, h), "--no-first-run",
             "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-features=Translate",
             "--noerrdialogs", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble"]
-    if HOME:
-        args += LIGHT_EDGE
+    if HOME:                                           # lighter, but the streaming sites' copy protection (Netflix's Widevine /
+        # PlayReady pieces) arrives as Edge "components": blocking those updates left Netflix not loading on the new
+        # Karaoke Go (Andrew, Dec 25). The corner browser keeps them; the TV screen stays light.
+        args += [f for f in LIGHT_EDGE if f not in ("--disable-component-update", "--disable-background-networking")]
     CORNER_P = subprocess.Popen(args)                  # (sound on/off is done on its sound itself: corner_sound)
     CORNER_OPENED[0] = time.time()
     CORNER_MSG[0] = ""

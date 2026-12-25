@@ -90,6 +90,13 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v171 (Dec 25) -- Netflix wouldn't load in the corner on Karaoke Go
+Likely cause: on a traveller the corner browser got all of LIGHT_EDGE, including --disable-component-update and
+--disable-background-networking; the DRM pieces (Widevine CDM / PlayReady support) come as Edge components, so a
+fresh corner-browser profile never got them. corner_open now drops those two flags (the TV kiosk keeps LIGHT_EDGE).
+Not confirmed live (Karaoke Go was off-line from home when reported). First Netflix load after this may take a minute
+while Edge fetches the component.
+
 ## v170 (Dec 25) -- bump only: stand-in gets the Top 10 that ranks by picks with no counts (bar-ticker change)
 
 ## v169 (Dec 25) -- bump only: Karaoke Go's stand-in gets the Top 10 counting fix
