@@ -90,6 +90,18 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v172 (Dec 25, 5:50 pm) -- Netflix in the corner on Karaoke Go: opens with graphics acceleration off
+v171 didn't help: Andrew's photo (TV on v171) shows the corner window in place, navy, with Netflix's red loading
+circle and nothing else; no sound session from the corner; title "Netflix". Likely cause (NOT confirmed): Edge plays
+Netflix through PlayReady on the graphics chip, and that path hangs on this new PC (a known Edge + Netflix trouble with
+a spinner and no error code; the usual cure is "Use graphics acceleration when available" off). corner_soft(): for the
+sites in config "corner_soft" (host fragments; default ["netflix.com"] on a traveller, [] on the bar PC) the corner
+browser gets --disable-gpu, so Edge falls back to Widevine in software. Changing the site reopens the window, so
+YouTube TV etc. keep the GPU. Also gfx_look(): once, 60 s after start, graphics card + driver + Edge version +
+whether WidevineCdm exists (Edge's folder and corner-browser's) -> /api/info "gfx" and traveller_diag "gfx";
+corner view/diag show "soft". If Netflix still spins: read gfx (basic display driver? no Widevine?), ask Andrew to
+try netflix.com in ordinary Edge on that PC, and consider the same for Prime (also PlayReady in Edge).
+
 ## v171 (Dec 25) -- Netflix wouldn't load in the corner on Karaoke Go
 Likely cause: on a traveller the corner browser got all of LIGHT_EDGE, including --disable-component-update and
 --disable-background-networking; the DRM pieces (Widevine CDM / PlayReady support) come as Edge components, so a

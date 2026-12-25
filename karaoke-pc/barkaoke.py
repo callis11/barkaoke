@@ -2548,7 +2548,8 @@ def travel_diag():
             "c_free_gb": round(shutil.disk_usage(os.path.abspath(os.sep)).free / 1e9, 1), "songs_move": SONGS_MOVE,
             "corner": {"on": CORNER.get("on"), "sound": CORNER.get("sound"), "big": CORNER.get("big"),
                        "title": w.get("title"), "snd": w.get("snd"), "snd_err": w.get("snd_err"), "found": w.get("found"),
-                       "pids": sorted(corner_pids())[:12]}}
+                       "pids": sorted(corner_pids())[:12], "site": CORNER.get("site"), "soft": corner_soft()},
+            "gfx": dict(GFX)}
 
 
 def open_mic_list():
@@ -3194,7 +3195,7 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, out)
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in lib_items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
-            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "songs_move": SONGS_MOVE, "mem": mem_info(), "tv_fixes": TV_FIX, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "code": CODE_ID, "songs_move": SONGS_MOVE, "mem": mem_info(), "gfx": GFX, "tv_fixes": TV_FIX, "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
                                     "free_gb": round(free_gb(), 1), "c_free_gb": round(shutil.disk_usage(os.path.abspath(os.sep)).free / 1e9, 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting"),
                                     "mend_left": sum(1 for y, v in lib_items() if not v.get("channel") and not v.get("mend")),   # rebuilt songs still waiting for their details
                                     "spare_min": round((time.time() - os.path.getmtime(LIB_BAK)) / 60) if os.path.exists(LIB_BAK) else None,   # how old the spare copy of the list is
@@ -3482,7 +3483,7 @@ def corner_view():
     return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
                 sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2,
                 sound_look=dict(CORNER_SND.get("last") or {}, all_err=CORNER_SND.get("all_err")),
-                recipe=corner_recipe())
+                recipe=corner_recipe(), soft=corner_soft())
 
 
 def corner_tv():
@@ -3617,6 +3618,52 @@ def corner_allow_location():
         log("corner_allow_location:", e)
 
 
+def corner_soft():
+    """True when this site's window opens with Edge's graphics acceleration off. Karaoke Go, Dec 25: Netflix opened
+    in the corner and sat on its red loading circle for good, no error code, no sound. Edge plays Netflix through
+    PlayReady on the graphics chip; where that path hangs (a known Edge + Netflix trouble; the usual cure is "Use
+    graphics acceleration" off) the plain way works: with no GPU Edge offers Widevine and decodes in software, plenty
+    for a corner picture. Only the sites listed (config "corner_soft", host fragments): by default Netflix on a
+    travelling player, nothing on the bar PC."""
+    lst = CFG.get("corner_soft")
+    if lst is None:
+        lst = ["netflix.com"] if HOME else []
+    u = corner_url().lower()
+    return any(k and k.lower() in u for k in lst)
+
+
+GFX = {}
+
+
+def gfx_look():
+    """Once, a minute after start (one PowerShell call, never in a loop): the graphics chip, its driver and Edge's
+    version, for /api/info "gfx" and Karaoke Go's report home. A new PC still on Windows' basic display driver is
+    the first thing to rule out when a streaming site won't play."""
+    time.sleep(60)
+    if os.name != "nt":
+        return
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_VideoController | ForEach-Object { \"$($_.Name) | driver $($_.DriverVersion) | "
+                            "$($_.DriverDate) | $($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)\" }"],
+                           capture_output=True, text=True, timeout=60)
+        GFX["cards"] = [x.strip() for x in r.stdout.splitlines() if x.strip()][:4]
+    except Exception as e:
+        GFX["err"] = str(e)[:120]
+    try:
+        for base in (r"C:\Program Files (x86)\Microsoft\Edge\Application", r"C:\Program Files\Microsoft\Edge\Application"):
+            if os.path.isdir(base):
+                vers = [d for d in os.listdir(base) if re.match(r"^\d+\.\d+\.\d+\.\d+$", d)]
+                if vers:
+                    v = max(vers, key=lambda d: [int(x) for x in d.split(".")])
+                    GFX["edge"] = v
+                    GFX["edge_widevine"] = os.path.isdir(os.path.join(base, v, "WidevineCdm"))
+                    break
+        GFX["corner_widevine"] = os.path.isdir(os.path.join(HERE, "corner-browser", "WidevineCdm"))
+    except Exception as e:
+        GFX["edge_err"] = str(e)[:120]
+
+
 def corner_open():
     global CORNER_P
     if os.name != "nt":
@@ -3639,13 +3686,15 @@ def corner_open():
         # PlayReady pieces) arrives as Edge "components": blocking those updates left Netflix not loading on the new
         # Karaoke Go (Andrew, Dec 25). The corner browser keeps them; the TV screen stays light.
         args += [f for f in LIGHT_EDGE if f not in ("--disable-component-update", "--disable-background-networking")]
+    if corner_soft():
+        args.append("--disable-gpu")
     CORNER_P = subprocess.Popen(args)                  # (sound on/off is done on its sound itself: corner_sound)
     CORNER_OPENED[0] = time.time()
     CORNER_MSG[0] = ""
     CORNER_WIN.clear()
     CORNER_FIT.clear()
     CORNER_DONE[0] = None
-    log("corner window opened:", corner_url(), "sound" if CORNER.get("sound") else "muted")
+    log("corner window opened:", corner_url(), "sound" if CORNER.get("sound") else "muted", "(graphics acceleration off)" if corner_soft() else "")
 
 
 WINAPI = [None]
@@ -4619,6 +4668,7 @@ def main():
     threading.Thread(target=standin_loop, daemon=True).start()
     threading.Thread(target=trivia_watch, daemon=True).start()
     threading.Thread(target=corner_loop, daemon=True).start()
+    threading.Thread(target=gfx_look, daemon=True).start()
     threading.Thread(target=front_loop, daemon=True).start()
     srv = Server(("0.0.0.0", int(CFG["port"])), H)
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
