@@ -425,7 +425,7 @@ def parse_lrc(text):
 # (feat. Kacey Musgraves) Official Audio' was asked for as a track called 'I Remember Everything (feat. Kacey Musgraves)
 # Official Audio', the site found nothing, and the song played with "Words: none". Asked for as 'I Remember
 # Everything' by 'Zach Bryan' the site has timed words at exactly the video's length.
-NAMES_V = 1                                   # a song that found NO words under its YouTube title gets one more look (cached())
+NAMES_V = 2                                   # a song that found NO words under its YouTube title gets one more look (cached())
 FEAT = re.compile(r"\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+[^)\]]*[\)\]]", re.I)             # (feat. Kacey Musgraves)
 FEAT_TAIL = re.compile(r"\s+(?:feat\.?|ft\.?|featuring)\s+.*$", re.I)                              # ... ft Snoop Dogg
 OFFICIAL = re.compile(r"\bofficial\s+(?:music\s+|lyric\s+|hd\s+|4k\s+)?(?:audio|video|visuali[sz]er)\b", re.I)
@@ -444,10 +444,32 @@ def clean_names(track, artist):
     return (t or track or ""), (a if t else artist or "")
 
 
+# A live or acoustic take, and a song by two artists. Seen Dec 25 (Karaoke Go, Andrew: "Ordinary by Luke Combs, live
+# YouTube no words"): 'Luke Combs & Alex Warren - Ordinary (Live at Lollapalooza)' was asked for as the track
+# 'Ordinary (Live at Lollapalooza)' and the site found nothing; asked for as 'Ordinary' by the same two it has the
+# live single's timed words. Only tried when the names as titled found nothing at all.
+LIVE_TAG = re.compile(r"\s*[\(\[][^)\]]*\b(?:live|acoustic|unplugged|stripped|sessions?)\b[^)\]]*[\)\]]", re.I)   # (Live at Lollapalooza)
+LIVE_TAIL = re.compile(r"\s+[-–—|]\s*(?:live|acoustic|unplugged|stripped)\b.*$", re.I)                                # ... - Live from Vancouver
+ARTIST_SPLIT = re.compile(r"\s*(?:,|&|/|\+|\bx\b|\band\b|\bwith\b|\bvs\.?)\s*", re.I)
+
+
+def loose_names(track, artist):
+    """More ways to ask the lyrics site, for a song that found nothing under its names: the song without '(Live at
+    ...)' / '(Acoustic Version)' / '- Live', and each artist of a shared credit alone. [(song, artist), ...]"""
+    t2, a2 = clean_names(track, artist)
+    t3 = re.sub(r"\s+", " ", LIVE_TAIL.sub("", LIVE_TAG.sub(" ", t2))).strip(" -|:") or t2
+    out = [(t3, a2)] if t3 != t2 and a2 else []
+    singles = [x.strip() for x in ARTIST_SPLIT.split(a2 or "") if len(x.strip()) > 1]
+    if len(singles) > 1:
+        out += [(t3, x) for x in singles[:3]]
+    return out
+
+
 def names_differ(base):
-    """True when this song's YouTube title carries extras the lyrics site was asked with before version 92."""
+    """True when this song's YouTube title carries extras the lyrics site was asked with before (clean_names since
+    version 92, loose_names since Dec 25)."""
     track, artist, _ = split_title(title_of(base))
-    return clean_names(track, artist) != (track, artist)
+    return clean_names(track, artist) != (track, artist) or bool(loose_names(track, artist))
 
 
 def candidates(title):
@@ -477,6 +499,17 @@ def candidates(title):
             add(lrclib("/search?q=" + urllib.parse.quote(w))[:6])
         except Exception:
             pass
+    if not found:                                             # nothing under its names: without "(Live at ...)", and each
+        for t, a in loose_names(track, artist):               # artist of a shared credit alone (the artist must match)
+            try:
+                rows = lrclib("/search?" + urllib.parse.urlencode({"track_name": t, "artist_name": a}))[:6]
+            except Exception:
+                continue
+            want = [norm(x) for x in ARTIST_SPLIT.split(a) if len(x.strip()) > 1]
+            add([r for r in rows if isinstance(r, dict) and any(w and w in norm(r.get("artistName") or "") for w in want)])
+            if found:
+                log(f"{title}: no words under its own names; found as '{t}' by '{a}'")
+                break
     return found[:8], track, artist
 
 

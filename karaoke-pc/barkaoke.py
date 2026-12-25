@@ -630,6 +630,66 @@ def add(who, yt, title, kind, channel="", dur=0):
     return e
 
 
+# ---- who's next survives an update or a restart (Andrew, Dec 25: "If I update will it keep who's next") ----
+# The line lived only in memory: the Update Karaoke button, a restart or a crash emptied it. Now it is written to
+# line.json whenever it changes (and once a minute, as a sign of life), and read back at start if it is less than 45
+# minutes old (older = another night). The song that was playing goes back to the front and starts over. The open
+# mic's own songs aren't kept. apply.ps1 writes the same file from /api/state just before it stops the player, so
+# updating FROM a version that didn't keep the line (173 and older) keeps it too.
+LINE_FILE = os.path.join(r"C:\ProgramData\karaoke" if os.name == "nt" else HERE, "line.json")
+LINE_KEEP_MIN = 45
+
+
+def line_items():
+    with LOCK:
+        es = ([STATE["now"]] if STATE.get("now") else []) + list(STATE["queue"])
+        return [{"who": e.get("who", ""), "yt": e.get("yt", ""), "title": e.get("title", ""), "kind": e.get("kind", "karaoke"),
+                 "channel": e.get("channel", ""), "dur": e.get("dur", 0)} for e in es if e.get("yt") and not e.get("open_mic")]
+
+
+def line_restore():
+    try:
+        with open(LINE_FILE, encoding="utf-8-sig") as f:      # (apply.ps1 writes it with a byte-order mark)
+            d = json.load(f)
+        items = d.get("items") or []
+        if isinstance(items, dict):                            # (PowerShell writes a list of one as the one)
+            items = [items]
+        age = time.time() - float(d.get("at") or 0)
+    except Exception:
+        return
+    if not items or not 0 <= age < LINE_KEEP_MIN * 60:
+        return
+    n = 0
+    for x in items[:40]:
+        try:
+            yt = str(x.get("yt") or "")
+            ch = str(x.get("channel") or "") or (LIB.get(yt) or {}).get("channel", "")
+            add(str(x.get("who") or ""), yt, str(x.get("title") or yt), str(x.get("kind") or "karaoke"), ch, int(float(x.get("dur") or 0)))
+            n += 1
+        except Exception as ex:
+            log("who's next: couldn't put one back:", ex)
+    if n:
+        log(f"who's next is back after the restart: {n} song(s), the line was {round(age / 60, 1)} min old")
+
+
+def line_keeper():
+    time.sleep(1)                                              # (the song list is loaded at start; the server is coming up)
+    line_restore()
+    last, at = None, 0.0
+    while True:
+        time.sleep(2)
+        try:
+            items = line_items()
+            if items != last or (items and time.time() - at > 60):
+                with open(LINE_FILE + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump({"at": time.time(), "items": items}, f)
+                os.replace(LINE_FILE + ".tmp", LINE_FILE)
+                last, at = items, time.time()
+        except Exception as ex:
+            log("who's next: couldn't save the line:", ex)
+            time.sleep(30)
+
+
 def find_alt(e):
     """Line up the other version of this song (music video <-> karaoke) in the background, so a switch is quick."""
     try:
@@ -4679,6 +4739,7 @@ def main():
     threading.Thread(target=trivia_watch, daemon=True).start()
     threading.Thread(target=corner_loop, daemon=True).start()
     threading.Thread(target=gfx_look, daemon=True).start()
+    threading.Thread(target=line_keeper, daemon=True).start()
     threading.Thread(target=front_loop, daemon=True).start()
     srv = Server(("0.0.0.0", int(CFG["port"])), H)
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")

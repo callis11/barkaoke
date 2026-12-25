@@ -35,3 +35,5 @@ _Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever someth
 - Trivia on the TV can play open-mic music videos quietly behind the questions (Trivia card switch, v167).
 - A guest's song never starts before its words are ready (15-minute safety net only; v168).
 - Karaoke Go (new 8 GB PC): the game window opens like the bar PC's, and Netflix with graphics acceleration off (it sat on its loading circle; v172-173, not yet confirmed working). Netflix in the game window does load on the bar PC (checked Dec 25).
+- Who's next survives an update or restart (line.json, kept 45 min; v174). Automatic updates still wait while a guest's song is playing or waiting.
+- Words: a live / acoustic take or a two-artist credit that finds no lyrics under its YouTube name is looked up again without those extras (v174).

@@ -246,6 +246,21 @@ if (Test-Path "$E\on.txt") {
 Write-Host "apply: Bar Karaoke player (our own; replaces PiKaraoke)"
 $BIN = "$K\bin"
 New-Item -ItemType Directory -Force $BIN | Out-Null
+# who's next is kept across the update (Dec 25, 2026): the line is read from the running player and written to
+# line.json; the new player reads it when it starts (barkaoke.py line_restore). The open mic's own songs aren't kept.
+try {
+  $ln = Invoke-RestMethod "http://127.0.0.1:5555/api/state" -TimeoutSec 4
+  $lnAll = @()
+  if ($ln.now -and -not $ln.now.open_mic) { $lnAll += $ln.now }
+  if ($ln.queue) { $lnAll += @($ln.queue) }
+  $lnKeep = @($lnAll | Where-Object { $_.yt -and -not $_.open_mic } | ForEach-Object {
+    @{ who = "$($_.who)"; yt = "$($_.yt)"; title = "$($_.title)"; kind = "$($_.kind)"; channel = "$($_.channel)"; dur = [int]([double]"0$($_.dur)") } })
+  if ($lnKeep.Count -gt 0) {
+    $lnJson = @{ at = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); items = $lnKeep } | ConvertTo-Json -Depth 5
+    Set-Content "$K\line.json" $lnJson -Encoding UTF8
+    Write-Host "apply: who's next is kept ($($lnKeep.Count) song(s)); the line comes back when the player restarts"
+  }
+} catch { Write-Host "apply: couldn't read who's next (the line starts empty): $($_.Exception.Message)" }
 # stop the player and any song downloads first, so their files can be replaced (they start again at the end)
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*player_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process yt-dlp, ffmpeg -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$K*" } | Stop-Process -Force -ErrorAction SilentlyContinue

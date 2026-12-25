@@ -90,6 +90,28 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v174 (Dec 25, 6:45 pm) -- words for live / shared-credit songs; who's next survives an update
+1. NO WORDS (Karaoke Go, Drew's pick): 'Luke Combs & Alex Warren - Ordinary (Live at Lollapalooza)' played with no
+   words. The song DID wait: home's word finder had finished in 9 s with status "none" (grade words F, text null) --
+   the lyrics site was asked for track 'Ordinary (Live at Lollapalooza)' by 'Luke Combs & Alex Warren' and has
+   nothing under that; with no lyric text there is nothing for the voice timing ("take the music out, line the words
+   up with the singer") to line up. Checked on lrclib.net from the bar PC's browser: 'Ordinary' + the same artists
+   (or either one alone) returns the live single ('Ordinary - Live from Lollapalooza', 205 s, timed).
+   wordfinder.py: loose_names() (LIVE_TAG / LIVE_TAIL strip '(Live at ...)', '(Acoustic Version)', '- Live';
+   ARTIST_SPLIT tries each artist of a shared credit), used in candidates() ONLY when the usual lookups found nothing,
+   and the record's artist must contain one of the asked artists. NAMES_V 1 -> 2 and names_differ() counts
+   loose_names, so songs cached as "none" get one more look. The words come from HOME: Karaoke Go needs no update
+   for this, the bar PC does.
+2. WHO'S NEXT: Andrew asked "If I update will it keep who's next". It did not (the line was memory only; the Update
+   Karaoke button / a restart emptied it; the automatic check already waits while a guest's song plays or waits).
+   Now: barkaoke.py line_keeper() writes C:\ProgramData\karaoke\line.json when the line changes (+ once a minute) and
+   line_restore() puts it back through add() at start if under 45 min old (the song that was playing goes back to
+   the front and starts over; open-mic songs aren't kept). apply.ps1 writes the same file from /api/state just
+   before it stops the player, so updating FROM 173 or older keeps the line too. Tested here: the apply.ps1 part
+   in PowerShell 7 against a mock player (3 songs, 1 song, none; non-ASCII title), apply.ps1 parses, restore logic
+   with fresh / stale / single / broken files. NOT yet seen on a real PC. A plain Windows restart on a version
+   before 174 still loses the line (nothing writes the file).
+
 ## v173 (Dec 25, 6:00 pm) -- Karaoke Go's game window opens like the bar PC's (no slimming on an 8 GB PC)
 Andrew: "Didn't try to play anything" = Netflix shows its red loading circle before he can pick a show (so not only
 a playback / copy-protection matter; v172's reasoning is weaker than written there, its change stays).
