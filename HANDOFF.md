@@ -90,6 +90,8 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v170 (Dec 25) -- bump only: stand-in gets the Top 10 that ranks by picks with no counts (bar-ticker change)
+
 ## v169 (Dec 25) -- bump only: Karaoke Go's stand-in gets the Top 10 counting fix
 No PC code change. apply.ps1 re-copies the stand-in's ticker.py from bar-ticker, which now counts plays even with
 no LED words (Karaoke Go's Top 10 and More faves never filled before). Songs count from now on; earlier ones are lost.
