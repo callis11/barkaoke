@@ -90,6 +90,21 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v173 (Dec 25, 6:00 pm) -- Karaoke Go's game window opens like the bar PC's (no slimming on an 8 GB PC)
+Andrew: "Didn't try to play anything" = Netflix shows its red loading circle before he can pick a show (so not only
+a playback / copy-protection matter; v172's reasoning is weaker than written there, its change stays).
+TEST ON THE BAR PC (5:55 pm, about a minute, then put back to off / Prime / small; pointer back to the middle):
+game window on Netflix -> "Who's watching?" loads; clicked the first profile -> title "Home - Netflix". Nothing
+played. So the window itself (frame removal, cut, on top, app mode) is fine with Netflix; the trouble is Karaoke Go's.
+Differences left: LIGHT_EDGE flags, that PC's graphics, its Netflix sign-in, the cottage's internet.
+- small_pc() (< 6 GB, psutil): the corner browser gets the LIGHT_EDGE flags only on a small traveller (the old Atom).
+  The TV kiosk still gets them on any traveller (works, left alone). corner view shows "light".
+- Still from v172: Netflix on a traveller opens with --disable-gpu; gfx report.
+- Karaoke Go was still on 171 at 5:52 pm; it goes straight to 173.
+- Tell-tale to read from afar: corner title "Netflix" = picker / loader, "Home - Netflix" = loaded.
+- Seen in passing on the bar PC: Windows' taskbar lay over the bottom of the screen while the game window was open
+  (gone again after the game was turned off). Not looked into.
+
 ## v172 (Dec 25, 5:50 pm) -- Netflix in the corner on Karaoke Go: opens with graphics acceleration off
 v171 didn't help: Andrew's photo (TV on v171) shows the corner window in place, navy, with Netflix's red loading
 circle and nothing else; no sound session from the corner; title "Netflix". Likely cause (NOT confirmed): Edge plays

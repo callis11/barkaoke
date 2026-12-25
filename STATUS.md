@@ -34,4 +34,4 @@ _Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever someth
 - Karaoke Go keeps a stock of ~150 open-mic songs copied from the bar PC, so open mic works there too (v165).
 - Trivia on the TV can play open-mic music videos quietly behind the questions (Trivia card switch, v167).
 - A guest's song never starts before its words are ready (15-minute safety net only; v168).
-- Karaoke Go: Netflix in the corner opens with Edge's graphics acceleration off (it sat on its loading circle; v172, not yet confirmed working).
+- Karaoke Go (new 8 GB PC): the game window opens like the bar PC's, and Netflix with graphics acceleration off (it sat on its loading circle; v172-173, not yet confirmed working). Netflix in the game window does load on the bar PC (checked Dec 25).

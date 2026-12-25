@@ -3483,7 +3483,7 @@ def corner_view():
     return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
                 sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2,
                 sound_look=dict(CORNER_SND.get("last") or {}, all_err=CORNER_SND.get("all_err")),
-                recipe=corner_recipe(), soft=corner_soft())
+                recipe=corner_recipe(), soft=corner_soft(), light=bool(HOME and small_pc()))
 
 
 def corner_tv():
@@ -3618,6 +3618,15 @@ def corner_allow_location():
         log("corner_allow_location:", e)
 
 
+def small_pc():
+    """Under 6 GB of memory (the old Atom Karaoke Go had 4): the same line apply.ps1 draws."""
+    try:
+        import psutil
+        return psutil.virtual_memory().total < 6e9
+    except Exception:
+        return False
+
+
 def corner_soft():
     """True when this site's window opens with Edge's graphics acceleration off. Karaoke Go, Dec 25: Netflix opened
     in the corner and sat on its red loading circle for good, no error code, no sound. Edge plays Netflix through
@@ -3682,9 +3691,10 @@ def corner_open():
             "--window-position=%d,%d" % (x, y), "--window-size=%d,%d" % (w, h), "--no-first-run",
             "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-features=Translate",
             "--noerrdialogs", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble"]
-    if HOME:                                           # lighter, but the streaming sites' copy protection (Netflix's Widevine /
-        # PlayReady pieces) arrives as Edge "components": blocking those updates left Netflix not loading on the new
-        # Karaoke Go (Andrew, Dec 25). The corner browser keeps them; the TV screen stays light.
+    if HOME and small_pc():                            # the old 4 GB Atom only. On the new Karaoke Go (8 GB) Netflix sat on its
+        # loading circle while the very same window loads Netflix on the bar PC (checked there Dec 25, 5:55 pm:
+        # "Who's watching?", then its home page), so that PC's game window now opens exactly like the bar PC's.
+        # Never the two that stop Edge fetching its own pieces (the sites' copy protection comes that way).
         args += [f for f in LIGHT_EDGE if f not in ("--disable-component-update", "--disable-background-networking")]
     if corner_soft():
         args.append("--disable-gpu")
