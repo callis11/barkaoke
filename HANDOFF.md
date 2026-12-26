@@ -90,6 +90,16 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## Dec 25, 7:20 pm -- Netflix in the corner WORKS on Karaoke Go (Andrew: "That worked for Netflix")
+Karaoke Go on 174, game window on Netflix, soft (graphics acceleration off) = true, one sound session from the
+window (so video is playing; muted as set). Its report: Intel HD Graphics 530, driver 31.0.101.2114 (Aug 2022, a
+real Intel driver, not Windows' basic one), 3840x2160, Edge 159.0.4402.78, Widevine present (Edge's and the corner
+profile's). Two things changed together in 172/173 (light flags off the game window on an 8 GB PC; --disable-gpu for
+Netflix), so WHICH one cured it is not known. To find out when the PC is home: config "corner_soft": [] (GPU back on
+for Netflix) and see whether it still loads. Left as it is: it works.
+Also: "Ordinary" (Live at Lollapalooza) got its words on the bar PC after 174 (49 lines, 'Ordinary' by Alex
+Warren/Luke Combs; quick check "unclear", len_diff 69 s, grade C, on the fixable list for voice timing).
+
 ## v174 (Dec 25, 6:45 pm) -- words for live / shared-credit songs; who's next survives an update
 1. NO WORDS (Karaoke Go, Drew's pick): 'Luke Combs & Alex Warren - Ordinary (Live at Lollapalooza)' played with no
    words. The song DID wait: home's word finder had finished in 9 s with status "none" (grade words F, text null) --
