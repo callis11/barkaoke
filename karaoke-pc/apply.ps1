@@ -257,10 +257,12 @@ try {
     @{ who = "$($_.who)"; yt = "$($_.yt)"; title = "$($_.title)"; kind = "$($_.kind)"; channel = "$($_.channel)"; dur = [int]([double]"0$($_.dur)") } })
   if ($lnKeep.Count -gt 0) {
     $lnJson = @{ at = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); items = $lnKeep } | ConvertTo-Json -Depth 5
-    Set-Content "$K\line.json" $lnJson -Encoding UTF8
+    New-Item -ItemType Directory -Force "$K\player" | Out-Null
+    Set-Content "$K\player\line.json" $lnJson -Encoding UTF8   # in the player's folder (it may change files there)
     Write-Host "apply: who's next is kept ($($lnKeep.Count) song(s)); the line comes back when the player restarts"
   }
 } catch { Write-Host "apply: couldn't read who's next (the line starts empty): $($_.Exception.Message)" }
+Remove-Item "$K\line.json" -Force -ErrorAction SilentlyContinue   # (version 174 kept it here, where the player couldn't replace it)
 # stop the player and any song downloads first, so their files can be replaced (they start again at the end)
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*player_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process yt-dlp, ffmpeg -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$K*" } | Stop-Process -Force -ErrorAction SilentlyContinue

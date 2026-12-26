@@ -432,15 +432,26 @@ function tune(e) {
   } catch (ex) { TUNE.state = "err: " + String(ex).slice(0, 60); }
 }
 
+// One report at a time, and only what a report CARRIED is crossed off when its answer comes back. Before (Karaoke Go,
+// Dec 25, Andrew: "If I play a song from admin it just repeats"): a video that reached its end while a report was on
+// its way had its "ended" wiped by that report's answer without the PC ever hearing it, and the same answer (still
+// that song) started the song over from the top. The busier the PC, the longer a report takes, the more often.
+let ticking = 0;
 async function tick() {
+  if (ticking && Date.now() - ticking < 6000) return;
+  ticking = Date.now();
+  const sentEnd = ended, sentErr = err, sentSeeked = seeked;
   const body = {id: cur, pos: v.currentTime || 0, paused: v.paused, dur: v.duration || 0,
-                ended, error: err, seeked, cmd_done: cmdDone, tune: TUNE.state};
+                ended: sentEnd, error: sentErr, seeked: sentSeeked, cmd_done: cmdDone, tune: TUNE.state};
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 4000);
   try {
-    const st = await (await fetch("/api/player", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
-    if (ended || err) { ended = false; err = null; cur = null; src = ""; }
-    seeked = false;
+    const st = await (await fetch("/api/player", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body), signal: ctl.signal})).json();
+    if (sentEnd || sentErr) { ended = false; err = null; cur = null; src = ""; }
+    if (sentSeeked) seeked = false;
     play(st); show(st); wordsFor(st); tune(st.tune); drawRate(!!st.net);
   } catch (e) {}
+  clearTimeout(tm);
+  ticking = 0;
 }
 setInterval(tick, 500); tick();
 

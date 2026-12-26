@@ -90,6 +90,38 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v175 (Dec 25, 8:35 pm) -- a song starting over at its end ("it just repeats"); line.json moved
+Andrew (Karaoke Go, 8:01 / 8:17 pm): "House music repeats itself", "If I play a song from admin it just repeats..
+check everything". ("House" = the name the admin app gives a song he adds himself.)
+WHAT WAS CHECKED: Karaoke Go's update log (one apply at 6:56 pm, "who's next is kept (2 song(s))", no repeated
+applies); its line and player over 36 s (guests' songs moving on normally, player not restarting: seq climbing);
+the stand-in's play list for tonight (every song counted once: a back-to-back repeat doesn't show there); the admin
+page (one click handler, no doubled taps); the ticker's add path (one /api/add). Seen at 7:38 pm: House's "Holy
+Smokes" in phase "play" at pos 0 while the next song's "starts in" said 8 s = it had just reached its end and
+started over.
+CAUSE (found by reading tv.html; not watched happening): tick() built its report, and when the answer came back it
+wiped `ended` whether or not that report had carried it. A video that ended while a report was on its way lost its
+"ended" for good, and the same answer (still that song, cur now null) loaded the song again from 0. The window is
+one report's round trip out of every 500 ms: rare on a quick PC, often on a busy one (Karaoke Go since 7:18 pm runs
+Netflix in the corner without the graphics chip, on a 4K screen). Old bug, not from today's changes.
+FIX: tv.html tick(): one report at a time (4 s abort), and only what the report carried is crossed off (ended /
+error / seeked). barkaoke.py /api/player: safety net -- the page reported the last 2 s of a song and is now in its
+first 5 with no seek asked and no restart in the last 15 s = the song is over (advance; logged "the TV started ...
+over at its end"). control("restart") stamps restart_at so a real restart isn't taken for that.
+ALSO: v174 kept line.json in C:\ProgramData\karaoke, where the player (runs as the user) can't replace a file
+apply.ps1 (SYSTEM) made -- on Karaoke Go the line was restored once at 6:56 pm and very likely never saved again.
+Now it lives in the player's folder (...\karaoke\player\line.json, Users have Modify there); apply.ps1 writes it
+there and removes the old one.
+TESTED HERE on the real barkaoke.py (Linux, fake songs): two songs added -> line.json right; TV reports to 59.6 of
+60 s then 0.3 with no "ended" -> next song, logged; normal "ended" -> next; kill + start -> "who's next is back
+after the restart"; a 50-minute-old line is not put back. tv.html parses; apply.ps1 parses. NOT yet seen on a PC.
+STILL OPEN from 7:36 pm ("Nothing should be ready until words and if time review songs like holy smokes if it has
+time"): asked Andrew what was wrong with Holy Smokes (home has it voice-timed, grade B; it is a "(Lyric Video)" so
+the TV shows no words of ours over it). The review in spare time exists (tonight at home: 9 looked at, 8 better;
+178 on the fixable list) but only runs when NOTHING plays, and at home the open mic plays all night with the
+ticker left on karaoke. Idea, not built: let the fast voice timing work through failing songs while only the open
+mic is on (wordfinder fast_one, rank 3, two threads).
+
 ## Dec 25, 7:20 pm -- Netflix in the corner WORKS on Karaoke Go (Andrew: "That worked for Netflix")
 Karaoke Go on 174, game window on Netflix, soft (graphics acceleration off) = true, one sound session from the
 window (so video is playing; muted as set). Its report: Intel HD Graphics 530, driver 31.0.101.2114 (Aug 2022, a

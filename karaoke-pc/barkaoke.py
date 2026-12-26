@@ -636,7 +636,9 @@ def add(who, yt, title, kind, channel="", dur=0):
 # minutes old (older = another night). The song that was playing goes back to the front and starts over. The open
 # mic's own songs aren't kept. apply.ps1 writes the same file from /api/state just before it stops the player, so
 # updating FROM a version that didn't keep the line (173 and older) keeps it too.
-LINE_FILE = os.path.join(r"C:\ProgramData\karaoke" if os.name == "nt" else HERE, "line.json")
+LINE_FILE = os.path.join(HERE, "line.json")   # the player's own folder: it may change files there even when apply.ps1 (SYSTEM)
+                                              # made them. v174 kept it one folder up, where the player can't replace a file
+                                              # SYSTEM made: on Karaoke Go the line was restored once and never saved again.
 LINE_KEEP_MIN = 45
 
 
@@ -2470,6 +2472,8 @@ def control(what, val=None):
             STATE["seq"] += 1
         elif what == "restart" and STATE["now"]:
             STATE["now"]["seek"] = 0.0
+            STATE["now"]["restart_at"] = time.time()           # (asked for: not the TV starting it over by itself)
+            STATE["player"]["top"] = 0.0
             STATE["seq"] += 1
         elif what == "volume":
             STATE["volume"] = max(0.0, min(1.0, float(val)))
@@ -3326,7 +3330,20 @@ class H(BaseHTTPRequestHandler):
                              id=j.get("id"), dur=float(j.get("dur") or 0))
                     p["tune"] = str(j.get("tune") or "")[:80]    # the sound tune on the TV page: on / flat / off / wait / ...
                     now = STATE["now"]
-                    if j.get("ended") and now and j.get("id") == now["id"]:
+                    mine = bool(now and j.get("id") == now["id"])
+                    again = False
+                    if mine:
+                        # A safety net for the TV page starting a song over at its end (its "ended" never arrived:
+                        # Karaoke Go, Dec 25, "it just repeats"): the page had reported the last 2 seconds of this
+                        # song and is now back in its first 5 with nobody having asked for that = the song is over.
+                        if p.get("top_id") != now["id"]:
+                            p["top_id"], p["top"] = now["id"], 0.0
+                        again = bool(p["dur"] > 30 and p["top"] >= p["dur"] - 2.0 and p["pos"] < 5.0 and now.get("seek") is None
+                                     and time.time() - now.get("restart_at", 0) > 15 and not j.get("ended"))
+                        p["top"] = 0.0 if again else max(p["top"], p["pos"])
+                        if again:
+                            log("the TV started", now["title"], "over at its end: that was the end of it, next")
+                    if (j.get("ended") or again) and mine:
                         advance()
                     elif j.get("error") and now and j.get("id") == now["id"]:
                         log("TV couldn't play", now["title"], j.get("error"))
