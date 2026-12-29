@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import http.client
 import urllib.parse
 import urllib.request
 
@@ -2897,6 +2898,10 @@ def standin_loop():
             if STANDIN["oks"] >= 2 and not STANDIN["up"]:
                 STANDIN["up"] = True
                 log("the ticker is back")
+                try:                                           # what the stand-in was set to (Jukebox on the PC / No music):
+                    os.remove(os.path.join(STANDIN_DIR, "standin-mode.json"))   # the ticker decides again, next time starts fresh
+                except OSError:
+                    pass
             if not STANDIN["up"] and not standin_running() and CFG.get("standin", True) and not standin_listening():
                 if os.path.exists(script):
                     exe = sys.executable
@@ -3047,7 +3052,10 @@ def standin_test():
 
 def front_door(handler, path):
     """/ or /app -> the phone app, /play -> the guest page: on the ticker when it's on, else on this PC."""
-    page = "/play" if path.startswith("/play") else "/"
+    page = path if path in ("/ipad", "/ipad-play") else "/play" if path.startswith("/play") else "/"
+    q = urllib.parse.urlparse(handler.path).query
+    if q and re.fullmatch(r"[\w=&.%-]{1,80}", q):             # (/play?admin=1 keeps its question mark part)
+        page += "?" + q
     host = (handler.headers.get("host") or "").rsplit(":", 1)[0] or "localhost"
     if STANDIN["up"]:
         return handler.reply(302, b"", "text/plain", {"location": f"http://{STANDIN['ticker'] or ticker_hosts()[0]}{page}"})
@@ -3060,8 +3068,148 @@ def front_door(handler, path):
     return handler.reply(200, body, "text/html; charset=utf-8")
 
 
+# ---- the front door carries the app itself (Andrew, Dec 29: "Bar ticker is down or off but want to use the same app
+# ... cant we have it wait for 60 then switch to Karaoke PC version") ----
+# The app on his phone was saved from the ticker's own address: with the ticker off nothing answers there, so no page
+# of ours can load, let alone switch. The front door used to answer "/" with a redirect (to the ticker, or to this PC's
+# copy of the app on :8080), so an icon saved from it was again an icon for one of the two. Now "/" and everything
+# under it except the guests' /play page is PASSED THROUGH: http://<this PC>/ IS the app, on the ticker when it
+# answers and on this PC's copy when it doesn't. One address, one icon. Pages get a few lines added that ask
+# /front/where every 5 s and reload when the answer changes sides, with a line on screen while neither answers
+# (the ~45 s it takes to call the ticker off, plus this PC's copy starting = his "wait for 60").
+# Guests' /play keeps the redirect it always had (the TV's code): nothing changes for them.
+FRONT_HOP = ("connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade", "host",
+             "content-length", "accept-encoding", "expect")
+FRONT_WATCH = (
+    '<script>(function(){var side="%s",bar=null;'
+    'function say(t){if(!bar){bar=document.createElement("div");bar.style.cssText="position:fixed;left:0;right:0;top:0;z-index:99999;'
+    'background:#1b6cf2;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;text-align:center;padding:12px 10px;'
+    'padding-top:calc(12px + env(safe-area-inset-top))";(document.body||document.documentElement).appendChild(bar);}bar.textContent=t;}'
+    'function check(){var x=new XMLHttpRequest();x.open("GET","/front/where?t="+Date.now());x.timeout=4000;'
+    'x.onload=function(){var j;try{j=JSON.parse(x.responseText);}catch(e){return;}'
+    'if(j.side===side){if(bar){bar.parentNode.removeChild(bar);bar=null;}return;}'
+    'if(j.side==="wait"){say(side==="ticker"?"The ticker isn\'t answering. The karaoke PC takes over in about a minute\u2026":'
+    '"One moment: switching\u2026");return;}'
+    'say(j.side==="pc"?"The ticker is off: switching to the karaoke PC\'s version\u2026":"The ticker is back: switching to it\u2026");'
+    'setTimeout(function(){location.reload();},1500);};x.send();}'
+    'setInterval(check,5000);})();</script>')
+
+
+def front_side():
+    """Which one the front door's pages are on right now: "ticker", "pc" (this PC's copy of the app), or "wait"
+    (the ticker has stopped answering and this PC's copy isn't up yet, or the other way round)."""
+    if STANDIN["up"]:                                          # (one missed check is nothing: the Pi is slow sometimes)
+        return "wait" if STANDIN["fails"] >= 2 or time.time() - FRONT.get("miss", 0) < 20 else "ticker"
+    return "pc" if standin_listening() else "wait"
+
+
+def front_target():
+    """(side, host, port) the front door passes things to, or None while neither is there."""
+    if STANDIN["up"]:
+        return "ticker", (STANDIN["ticker"] or ticker_hosts()[0]), int(CFG.get("ticker_port", 80))
+    if standin_listening():
+        return "pc", "127.0.0.1", STANDIN_PORT
+    return None
+
+
+def front_wait(handler, wants_page):
+    if not wants_page:                                         # a button or a refresh from the app while neither answers
+        return handler.reply(503, {"error": "The ticker isn't answering. The karaoke PC takes over in about a minute.", "wait": True})
+    msg = STANDIN["note"] or "The ticker is off, so the karaoke PC is taking over. About a minute…"
+    body = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<meta name=apple-mobile-web-app-capable content=yes><meta http-equiv=refresh content=4>"
+            f"<body style='font:20px system-ui;background:#0b0e14;color:#fff;text-align:center;padding:25vh 6vw'>"
+            f"🎤<p>{msg}</p></body>").encode()
+    return handler.reply(200, body, "text/html; charset=utf-8")
+
+
+def front_pass(handler):
+    """Pass one request through to the ticker or to this PC's copy of the app, and its answer back."""
+    u = urllib.parse.urlparse(handler.path)
+    if not handler.path.startswith("/"):
+        return handler.reply(400, {"error": "not here"})
+    path = handler.path if u.path != "/app" else "/" + ("?" + u.query if u.query else "")
+    wants_page = handler.command == "GET" and "text/html" in (handler.headers.get("accept") or "")
+    n = int(handler.headers.get("content-length") or 0)
+    tgt = front_target()
+    if not tgt:
+        if n:
+            handler.rfile.read(min(n, 4_000_000))
+        return front_wait(handler, wants_page)
+    side, host, port = tgt
+    conn = None
+    try:
+        conn = http.client.HTTPConnection(host, port, timeout=4)   # there or not, quickly...
+        conn.connect()
+        conn.sock.settimeout(120)                                  # ...then as long as the slowest thing the app asks for
+        conn.putrequest(handler.command, path, skip_host=True, skip_accept_encoding=True)
+        conn.putheader("Host", handler.headers.get("host") or host)
+        for k, v in handler.headers.items():
+            if k.lower() not in FRONT_HOP:
+                conn.putheader(k, v)
+        conn.putheader("X-Forwarded-For", handler.client_address[0])
+        if n or handler.command in ("POST", "PUT"):
+            conn.putheader("Content-Length", str(n))
+        conn.putheader("Connection", "close")
+        conn.endheaders()
+        left = n
+        while left > 0:                                        # (pictures and videos for the ticker go through in pieces)
+            chunk = handler.rfile.read(min(65536, left))
+            if not chunk:
+                break
+            conn.send(chunk)
+            left -= len(chunk)
+        r = conn.getresponse()
+    except Exception as e:
+        if conn:
+            conn.close()
+        if side == "ticker":                                   # the ticker didn't take it: the pages say so at once
+            FRONT["miss"] = time.time()                        # (whether it is really off is still standin_loop's call)
+        return front_wait(handler, wants_page)
+    try:
+        ctype = r.getheader("content-type") or ""
+        heads = [(k, v) for k, v in r.getheaders() if k.lower() not in FRONT_HOP and k.lower() != "location"]
+        loc = r.getheader("location")
+        if loc:                                                # stay at the front door's address
+            for pre in (f"http://{host}:{port}", f"http://{host}"):
+                if loc.startswith(pre + "/") or loc == pre:
+                    loc = loc[len(pre):] or "/"
+                    break
+            heads.append(("Location", loc))
+        length = r.getheader("content-length")
+        page = handler.command == "GET" and r.status == 200 and ctype.startswith("text/html")
+        if page or length is None:
+            body = r.read() if handler.command != "HEAD" else b""
+            if page:
+                watch = (FRONT_WATCH % side).encode()
+                i = body.rfind(b"</body>")
+                body = body[:i] + watch + body[i:] if i >= 0 else body + watch
+            handler.send_response(r.status)
+            for k, v in heads:
+                handler.send_header(k, v)
+            handler.send_header("Content-Length", str(len(body)))
+            handler.end_headers()
+            handler.wfile.write(body)
+        else:
+            handler.send_response(r.status)
+            for k, v in heads:
+                handler.send_header(k, v)
+            handler.send_header("Content-Length", length)
+            handler.end_headers()
+            while handler.command != "HEAD":
+                chunk = r.read(65536)
+                if not chunk:
+                    break
+                handler.wfile.write(chunk)
+    except Exception:
+        pass                                                   # the phone went away mid-answer
+    finally:
+        conn.close()
+
+
 class Front(BaseHTTPRequestHandler):
-    """Port 80 on this PC: nothing but the front door (so http://karaoke.local/ and /play always work)."""
+    """Port 80 on this PC: the front door. http://<this PC>/ is the app (passed through to the ticker, or to this
+    PC's copy when the ticker is off); /play sends guests to the guest page on whichever is there."""
     def log_message(self, *a):
         pass
 
@@ -3077,7 +3225,21 @@ class Front(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        front_door(self, urllib.parse.urlparse(self.path).path)
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/front/where":                             # the pages ask which side answers now
+            return self.reply(200, {"side": front_side(), "ticker_up": bool(STANDIN["up"])})
+        if path.startswith("/play") or HOME or not CFG.get("front_pass", True):
+            return front_door(self, path)                      # guests, and a travelling player: the redirect, as always
+        if not lan_caller(self):
+            return self.reply(403, {"error": "only from the home network"})
+        front_pass(self)
+
+    def do_POST(self):
+        if HOME or not CFG.get("front_pass", True) or not lan_caller(self):
+            return self.reply(404, {"error": "not here"})
+        front_pass(self)
+
+    do_PUT = do_DELETE = do_HEAD = do_POST
 
 
 FRONT = {"ok": False}

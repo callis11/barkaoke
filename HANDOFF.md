@@ -90,6 +90,62 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v176 (Dec 29, 3:10 pm) -- the app at ONE address that follows the ticker on and off; music tiles on the PC's copy
+
+Andrew, 2:38 pm, the ticker off: "Bar ticker is down or off but want to use the same app to use the music or
+Karaoke, cant we have it wait for 60 then switch to Karaoke PC version". Then: "That works but I am using the ipad
+look", "need more Access for when ticker is down for Karaoke or jukebox control or no music", "So if Bar ticker
+turn back on will it switch over", "will it switch if bar ticker goes down?".
+
+**Why his icon couldn't switch:** it was saved from the ticker's own address (192.168.5.0). With the ticker off
+nothing answers there, so no page loads at all. The PC had already taken over correctly (stand-in on :8080, front
+door on :80); he just had no icon that led to it. And the front door answered "/" with a redirect, so an icon saved
+from it was an icon for whichever side it redirected to that day. It also dropped "/ipad" (sent it to "/").
+
+**The front door now carries the app (barkaoke.py, `Front` on port 80, home PCs only):**
+- `http://192.168.4.100/` (phone) and `http://192.168.4.100/ipad` (iPad look) ARE the app: every request except the
+  guests' `/play` is passed through (`front_pass`) to the ticker when `STANDIN["up"]`, else to this PC's copy on
+  `127.0.0.1:STANDIN_PORT`, else a waiting page (503 JSON for the app's own calls). GET/POST/PUT/DELETE/HEAD, bodies
+  streamed (pictures and videos for the ticker), cookies and Range passed on, Location kept at the front door's
+  address. 4 s to connect, 120 s for the answer (the app's slowest call is 90 s).
+- Pages get `FRONT_WATCH` added before `</body>` (ES5, for the iPad mini 2): it asks `/front/where` every 5 s and
+  reloads when the side changes, with a blue line across the top meanwhile. Sides: "ticker", "pc", "wait" (the ticker
+  missed 2 checks or just refused a request, or this PC's copy isn't up yet).
+- Timing is standin_loop's, unchanged: off after 3 missed checks (~45 s) then the copy starts = his "wait for 60";
+  back after 2 good checks (~30 s).
+- Guests' `/play` keeps its redirect (the TV's code): nothing changes for guests. A travelling player (HOME set)
+  keeps the redirect for everything: Karaoke Go has no ticker to follow, and its admin PIN counts wrong tries per
+  phone address, which a pass-through would turn into one address. The redirect now keeps `/ipad` and `/ipad-play`
+  and a short query (`/play?admin=1`).
+- Only callers on the home network / Tailscale / this PC (`lan_caller`). The upstream is never chosen by the caller.
+- Settings: `front_pass` (false = the old redirects), `ticker_port` (testing only).
+- `standin_loop` deletes `standin\standin-mode.json` when the ticker is back (see below).
+
+**Music tiles on the PC's copy (bar-ticker change, reaches the PC with this version):** Karaoke on the TV, Jukebox
+on the PC, No music, done by the PC itself. Full notes in bar-ticker/HANDOFF.md, Dec 29. No Spotify connection and
+no Fire TV switch exist on a stand-in: Spotify's app is opened / muted (`jukebox_pc`), the TV's input is his remote.
+
+**Tested (sandbox):** real barkaoke.py with a pretend "is the ticker there" answer, the real app in --sim mode as
+the ticker, the real stand-in started by standin_loop:
+- ticker on: `/` and `/ipad` through the front door are the ticker's pages (byte-identical plus the added lines), a
+  setting saved through it reads back, a 3 MB upload arrives whole, `/play` redirects as before.
+- ticker off: side ticker -> wait -> pc in 42 s; back on: pc -> ticker in 29 s; the stand-in killed (as an update
+  does): back in 15 s with "No music" still set; ticker back: the kept file is gone, the stand-in stopped.
+- Chrome, iPad size, page left open: it reloaded onto the ticker 24 s after the ticker came on, and onto the PC's
+  copy 45 s after it went off, the blue line showing each time. No page errors.
+- Dead ticker address: waiting page for pages, 503 JSON for calls.
+**Not tested:** on the real PC (the ticker really was off at the time, so only the stand-in side can be seen there
+until it is on again), on the real iPad mini 2 (the added script parses as ES5), as a Home Screen app on iOS.
+
+**Andrew has to do once:** save the app from the PC's address (phone: http://192.168.4.100/ ; iPad:
+http://192.168.4.100/ipad), Add to Home Screen. The old icon (the ticker's own address) still works only while the
+ticker is on. The new one needs the karaoke PC on.
+
+**Known gaps:** after a player restart with the ticker off, the app waits ~45 s (STANDIN starts as "up"). The
+stand-in starts as karaoke whatever the ticker was last on (unless a choice was made on the stand-in). With the
+ticker off the TV's input can't be switched from the app (adb is on the Pi); the PC could do it if Andrew wants
+(platform-tools on the PC + one "Always allow" on the TV): not done, not asked.
+
 ## v175 (Dec 25, 8:35 pm) -- a song starting over at its end ("it just repeats"); line.json moved
 Andrew (Karaoke Go, 8:01 / 8:17 pm): "House music repeats itself", "If I play a song from admin it just repeats..
 check everything". ("House" = the name the admin app gives a song he adds himself.)
