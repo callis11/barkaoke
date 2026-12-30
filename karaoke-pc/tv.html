@@ -196,9 +196,19 @@
   const draw = (Q, N) => { const m = c.width / N; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
     for (let i = 0; i < N * N; i++) if (Q[i] === "1") x.fillRect((i % N) * m, Math.floor(i / N) * m, Math.ceil(m), Math.ceil(m)); };
   draw(Q, N);
-  // better: a code for this PC's own front door, which works whether the ticker is on or off
-  const fresh = () => fetch("/api/qr").then(r => r.json()).then(j => { if (j && j.q && j.n) draw(j.q, j.n); }).catch(() => {});
-  fresh(); setInterval(fresh, 300000);
+  // better: a code for this PC's own front door, which works whether the ticker is on or off.
+  // Asked every 10 s (was every 5 min): a PC that starts with no network, or moves from the hotspot to the house's
+  // Wi-Fi (Karaoke Go), shows the code for its new address within seconds. Redrawn only when the code changes, and
+  // the copies of it (open mic's "your song next", the trivia join screen) are redrawn with it.
+  let shown = "";
+  const copies = () => {
+    const q2 = document.getElementById("qr2"), box = document.getElementById("nextQr"), t = document.getElementById("tqr");
+    if (q2 && box && !box.hidden) q2.getContext("2d").drawImage(c, 0, 0, q2.width, q2.height);
+    if (t) { try { t.src = c.toDataURL(); } catch (e) {} }
+  };
+  const fresh = () => fetch("/api/qr", {cache: "no-store"}).then(r => r.json()).then(j => {
+    if (j && j.q && j.n && j.q !== shown) { shown = j.q; draw(j.q, j.n); copies(); } }).catch(() => {});
+  fresh(); setInterval(fresh, 10000);
 })();
 // "Zach Bryan - I Remember Everything (feat. Kacey Musgraves) Official Audio" -> "Zach Bryan - I Remember Everything (feat. Kacey Musgraves)"
 const tidy = t => String(t || "").replace(/[\(\[][^\)\]]*(official|lyric|audio|video|visuali[sz]er|karaoke|hd|4k|remaster)[^\)\]]*[\)\]]/gi, "")

@@ -90,6 +90,43 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v177 (Dec 30, 10:50 am) -- the TV's QR code follows the network (Karaoke Go starting with no Wi-Fi)
+
+Andrew, 10:02 am: "if it loses or doesnt have internet at the start. if need the update the QR code onces it does",
+then "Karaoke go is probably more pron to this". Shown the finding and the test, he said "yes" to sending it (10:41 am).
+
+**Why it didn't:** tv.html asked `/api/qr` once when the page loaded and then every 5 minutes. With no address at
+that moment `guest_qr()` answers `{}` and the page keeps its built-in code, which is the ticker's at home
+(`http://192.168.5.0/play`) and leads nowhere at a friend's house. So a Karaoke Go that started before it had Wi-Fi
+kept that code for up to 5 minutes after joining the hotspot, and then kept the hotspot's code for up to 5 minutes
+after being moved to the house's Wi-Fi from the 📶 card.
+
+**The change (tv.html only; barkaoke.py is the same file as in 176, so `/api/info` `code` does not change):**
+- `/api/qr` is asked every 10 s (`cache: "no-store"`) and drawn only when it differs from the code on screen (`shown`).
+- `copies()`: the open mic's small "your song next" code (`#qr2`, until now copied once when its card appeared) and
+  the trivia join picture (`#tqr`) are redrawn with it.
+- No address (an empty answer) still leaves the last code up, as before.
+
+**Tested here** with `tools/qr-test/` (new: the real player with its address read from a file, the real tv.html in
+Chrome, every code read back with a QR reader): no network at start -> the built-in code; hotspot address appears
+-> right code after 7.6 s, also read off a picture of the whole 1920x1080 screen; address changes to the house's
+-> 9.0 s; network gone -> the last code stays; back on a third network -> 4.6 s, and the open mic copy and the
+trivia picture show the same new code; nothing is redrawn while the address is the same (0 drawing calls in 25 s);
+no page errors. Version 176's files fail the same run from the second step on (the TV keeps the built-in code).
+
+**NOT tested:** Windows, Karaoke Go itself, a real move from the hotspot to a house's Wi-Fi. The open mic was faked
+in the browser and the trivia picture was added by the test (see the README there).
+
+**Left as it was:** with no network at all the TV still shows the home ticker's code beside the red "No Wi-Fi here
+yet" box. Nothing can be scanned then anyway; Andrew asked for the update once there is a network, not for hiding it.
+
+**To confirm on Karaoke Go:** start it with no known Wi-Fi in reach, turn the iPhone hotspot on: once it has joined,
+the code on the TV should change within about 10 s. `http://<its address>:5555/api/qr` -> `url` is what the code says.
+
+**Also asked, 10:06 am: "why is usb sound a thing?"** Told: the app's Sound card lists every output Windows reports
+as plugged in, and `audio_kind()` calls one "usb" when Windows' name for it has "USB" in it (a USB sound box such as
+his Behringer UFO202, some mic boxes). Which device it is on his PC is NOT known: he was asked for the name on the card.
+
 ## v176 (Dec 29, 3:10 pm) -- the app at ONE address that follows the ticker on and off; music tiles on the PC's copy
 
 Andrew, 2:38 pm, the ticker off: "Bar ticker is down or off but want to use the same app to use the music or

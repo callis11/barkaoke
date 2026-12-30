@@ -1,6 +1,6 @@
 # STATUS — what's true right now (keep this short; history lives in HANDOFF.md)
 
-_Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever something here changes._
+_Last updated: Dec 30, 2026, 10:50 am by Claude. Update this page whenever something here changes._
 
 ## The two karaoke PCs (same program, `pc-version.txt`; Karaoke Go = `travel.json` with "home")
 | | Bar PC (basement) | Karaoke Go (travel) |
@@ -40,3 +40,4 @@ _Last updated: Dec 16, 2026, 1:15 pm by Claude. Update this page whenever someth
 - A song no longer starts over when it reaches its end (the TV page could lose its "ended" on a busy PC; fixed + safety net, v175).
 - **One address for the app at home (v176):** phone http://192.168.4.100/ , iPad http://192.168.4.100/ipad . It is the ticker's app while the ticker is on and the karaoke PC's copy while it is off, and an open page moves over by itself (about a minute after the ticker goes off, about 30 s after it comes on). Needs the karaoke PC on. The ticker's own address (192.168.5.0) still works, only while the ticker is on. Guests' code on the TV is unchanged.
 - **Ticker off at home:** the PC's copy of the app has Karaoke on the TV, Jukebox on the PC and No music (v176). No Spotify connection there (music is picked from Spotify on a phone or the PC remote; guests' jukebox requests need the ticker) and no TV input switch (TV remote).
+- The TV's QR code follows the network: asked every 10 s, so a PC that starts with no Wi-Fi or changes Wi-Fi shows the right code within seconds (v177). Not yet seen on Karaoke Go itself.
