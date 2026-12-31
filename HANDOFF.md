@@ -90,6 +90,17 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v180 (Dec 31, 8:50 am) -- no code change here: the bar PC's copy of the app is refreshed (music choice no longer expires)
+
+Andrew said "Yes" at 8:43 am to both things asked at the end of the night's work:
+- **The bar PC is back on No music** (8:44 am, through its own copy of the app at localhost:8080: `mode off`,
+  `pc_jukebox off`, `pc_quiet`). The open mic had played from about 1:45 am to 8:44 am. Nothing playing 30 s later.
+- **bar-ticker's fix is pushed** (`standin_mode_load()` has no 24 h limit any more; bar-ticker/HANDOFF.md, Dec 31).
+  This bump only makes apply.ps1 download the new ticker.py for the stand-in. The No music set at 8:44 am is kept
+  over this restart either way (it is minutes old).
+- Karaoke Go at 8:44 am: on 179, game off, **its game history is empty: he has not tried the game since the fix.**
+  The 179 fix is still unconfirmed on the PC that had the fault.
+
 ## v179 (Dec 31, 2:05 am) -- Karaoke Go's game window "super small" and "won't go center screen": real pixels on every thread
 
 Andrew, 1:35 am (answering what he meant by "game on screen not working"): "It was supper small and karaoke go
@@ -141,9 +152,8 @@ in the Dec 25 state (sign-in scale = real scale), where the game window was fine
 switched on, so its stand-in was on No music or Jukebox). Installing 178 restarted the stand-in and it came back
 on karaoke: the open mic has been playing in the basement since about 1:45 am. Cause: bar-ticker's
 `standin_mode_load()` drops a kept choice older than 24 h, and the ticker has been off since Dec 29. Turning it back
-to No music from the chat was refused (it changes what plays in his house without his say), so it is still
-playing; Andrew is being asked. The one-line fix (no age limit) is written but NOT pushed: it sits uncommitted in
-the chat's copy of bar-ticker, waiting for his answer too.
+to No music from the chat was refused at the time (it changes what plays in his house without his say). **Done at
+8:44 am after he said yes, and the fix pushed: see v180 above.**
 
 **Still open from this report:** on Dec 25 he also wrote "Netflix is not inlargering in the center" (the screen read
 3840x2160 then, so that was not this); it was never followed up once Netflix loaded.
