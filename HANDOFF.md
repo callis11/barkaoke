@@ -90,6 +90,32 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v184 (Dec 31, 5:10 pm) -- the player draws its own mouse pointer when the phone pad is used (a PC with no mouse)
+
+Andrew, 4:44 pm, at the cottage: "Karaoke go has no mouse", then "It like recognize it but can't see it". Karaoke
+Go's history shows what he was doing: ESPN in the corner, made big at 4:43:09 to pick a game, given up 33 s later.
+- **Cause:** no USB mouse is plugged into Karaoke Go (the new PC, since Dec 23), and Windows draws no pointer at
+  all when no mouse is attached. The pad still moves the pointer and clicks. Same as Dec 17, which was answered with
+  "keep a USB mouse plugged in" (he turned down Windows' Mouse Keys). Not a fault of 179-183: the pad was checked
+  on the bar PC on 183 (pointer 960,540 -> 1020,580 -> back).
+- **Fix (barkaoke.py, `pointer_loop` / `POINTER` / `pointer_wake` / `pointer_view`):** a thread started with the
+  player makes two small plain popup windows (class background brush + Windows' own `DefWindowProc`, no drawing
+  code), cut to an arrow with `SetWindowRgn`: a black one and a smaller white one on it. Topmost, tool window,
+  `WS_EX_NOACTIVATE` (never takes the keyboard from the game or the TV page). Every 30 ms while awake they are put
+  ONE PIXEL down-right of the real pointer (`GetCursorInfo`), so a click always lands on what is under the pointer,
+  never on the arrow. Size = screen height / 36 (60 px on the 4K TV).
+- **When it shows:** `pointer_wake()` is called by every pad move / click / scroll (`remote_input`, 15 s) and when
+  the game is made big (`corner_place(activate=True)`, 25 s). At home it shows only if Windows shows no pointer of
+  its own (`CURSORINFO.flags` without CURSOR_SHOWING, or `SM_MOUSEPRESENT` = 0). On a travelling player it shows
+  whenever awake: whether Windows admits to showing none on a mouse-less PC could not be checked from afar, and two
+  arrows side by side on a night it has a mouse is the smaller harm. Setting `own_pointer`: false = never,
+  "always" = as a traveller. `/api/input {"pointer": "show"}` forces it for 15 s (to look at it on a PC with a mouse).
+- **Readable from afar:** `/api/input`'s answer and the traveller's report have `pointer`: `ours` (ready / failed:
+  why), `windows_shows_one`, `windows_says_mouse`, `ours_on_screen`.
+- No Windows setting is changed.
+- Tested (sandbox, a stand-in for user32/gdi32): the windows are made with the right styles and arrow shapes, and
+  the show / hide rule in 8 cases. **Then on the bar PC for real: see below.**
+
 ## v183 (Dec 31, 9:45 am) -- no player change: the PCs' copies of the app get the 🔄 Update button
 
 Andrew, 9:17 am: "Add update button to admin tab". Done in bar-ticker (index.html + ticker.py, its HANDOFF Dec 31):

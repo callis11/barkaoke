@@ -2646,6 +2646,7 @@ def travel_diag():
                        "screen": w.get("screen"), "laid_for": w.get("laid_for"), "dpi": w.get("dpi"), "px": w.get("px"),
                        "pic": w.get("pic"), "want": w.get("want"),
                        "win": w.get("win"), "fit": w.get("fit"), "history": list(CORNER_HIST)[-20:]},
+            "pointer": pointer_view(),
             "gfx": dict(GFX)}
 
 
@@ -4431,6 +4432,7 @@ def corner_place(activate=False):
         if activate:
             u.SetForegroundWindow(hwnd)
             u.SetCursorPos(tx + tw // 2, ty + th // 2)     # the mouse pointer into it (the TV page hides it)
+            pointer_wake(25)                               # (and our own arrow, on a PC with no mouse)
         if kiosk and not above():
             # the TV page's window still sits above it: tie the game window to it (an owned window is always in
             # front of its owner), then put it on top again
@@ -4536,6 +4538,126 @@ def type_text(text):
         time.sleep(0.004)
 
 
+# ---- our own mouse pointer, for a PC with no mouse plugged in ----
+# Windows draws no pointer at all when no mouse is attached. The phone pad still moves it and clicks (SetCursorPos and
+# mouse_event work), but nothing shows where it is. Andrew, Dec 31, Karaoke Go at the cottage with no USB mouse:
+# "Karaoke go has no mouse" ... "It like recognize it but can't see it" (he had made ESPN big to pick a game). On
+# Dec 17 the same thing was answered with "keep a USB mouse plugged in" (he turned down Windows' Mouse Keys setting);
+# the PC that travels is the one that ends up without one.
+# So the player draws an arrow itself: two small plain windows shaped like an arrow (black, and a smaller white one
+# on it), always on top, never taking the keyboard, placed ONE PIXEL down and right of the real pointer so the click
+# always lands on what is under the pointer and never on the arrow. Shown while the pad is in use (and for a while
+# after the game is made big). At home: only when Windows is not showing a pointer of its own (it says it shows none,
+# or it says no mouse is installed). On a travelling player: always while the pad is in use, because whether Windows
+# admits to showing none on a PC without a mouse could not be checked from afar, and two arrows side by side on the
+# rare night it has a mouse is the smaller harm. Setting "own_pointer": false = never, "always" = as a traveller.
+# No Windows setting changes. Plain windows with a region, not see-through ones, so a screenshot
+# (/api/corner/shot) shows them too.
+POINTER = {"until": 0.0, "force": 0.0, "state": "not started", "flags": None, "mouse": None, "shown": False, "size": 0}
+
+
+def pointer_wake(secs=15, force=False):
+    """The pad was used (or the game was just made big): our arrow may show for this long. force = show it even where
+    Windows draws its own (to look at it on a PC that has a mouse)."""
+    POINTER["until"] = max(POINTER["until"], time.time() + secs)
+    if force:
+        POINTER["force"] = time.time() + secs
+
+
+def pointer_loop():
+    if os.name != "nt" or CFG.get("own_pointer", True) is False:
+        POINTER["state"] = "off"
+        return
+    try:
+        u = win_api()
+        ctypes, wintypes = u.ctypes, u.wintypes
+        user = ctypes.WinDLL("user32", use_last_error=True)    # (its own copy: its own descriptions of the calls)
+        gdi = ctypes.WinDLL("gdi32", use_last_error=True)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        HWND, HANDLE, I, UINT, DWORD = wintypes.HWND, wintypes.HANDLE, ctypes.c_int, wintypes.UINT, wintypes.DWORD
+
+        class WNDCLASS(ctypes.Structure):
+            _fields_ = [("style", UINT), ("lpfnWndProc", ctypes.c_void_p), ("cbClsExtra", I), ("cbWndExtra", I),
+                        ("hInstance", HANDLE), ("hIcon", HANDLE), ("hCursor", HANDLE), ("hbrBackground", HANDLE),
+                        ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+
+        class CURSORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", DWORD), ("flags", DWORD), ("hCursor", HANDLE), ("pt", wintypes.POINT)]
+
+        for lib, name, res, args in (
+                (k32, "GetModuleHandleW", HANDLE, [wintypes.LPCWSTR]),
+                (gdi, "CreateSolidBrush", HANDLE, [DWORD]),
+                (gdi, "CreatePolygonRgn", HANDLE, [ctypes.POINTER(wintypes.POINT), I, I]),
+                (user, "RegisterClassW", wintypes.ATOM, [ctypes.POINTER(WNDCLASS)]),
+                (user, "CreateWindowExW", HWND, [DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, DWORD, I, I, I, I, HWND, HANDLE, HANDLE, ctypes.c_void_p]),
+                (user, "SetWindowRgn", I, [HWND, HANDLE, wintypes.BOOL]),
+                (user, "SetWindowPos", wintypes.BOOL, [HWND, HWND, I, I, I, I, UINT]),
+                (user, "ShowWindow", wintypes.BOOL, [HWND, I]),
+                (user, "GetCursorInfo", wintypes.BOOL, [ctypes.POINTER(CURSORINFO)]),
+                (user, "GetSystemMetrics", I, [I]),
+                (user, "PeekMessageW", wintypes.BOOL, [ctypes.POINTER(wintypes.MSG), HWND, UINT, UINT, UINT]),
+                (user, "TranslateMessage", wintypes.BOOL, [ctypes.POINTER(wintypes.MSG)]),
+                (user, "DispatchMessageW", ctypes.c_ssize_t, [ctypes.POINTER(wintypes.MSG)])):
+            fn = getattr(lib, name)
+            fn.restype, fn.argtypes = res, args
+        inst = k32.GetModuleHandleW(None)
+        defproc = ctypes.cast(user.DefWindowProcW, ctypes.c_void_p).value    # Windows' own window procedure: it fills
+        size = max(24, min(96, user.GetSystemMetrics(1) // 36))             # the window with the class's colour
+        POINTER["size"] = size
+        # the arrow, in shares of its size: tip, bottom left, the notch, the right corner
+        shape = ((0.0, 0.0), (0.0, 1.0), (0.29, 0.71), (0.72, 0.72))
+        inner = tuple((0.085 + x * 0.66, 0.20 + y * 0.66) for x, y in shape)   # the white one: the same, smaller, inside
+        wins = []
+        for cls, colour, pts in (("BarKaraokePointerK", 0x00000000, shape), ("BarKaraokePointerW", 0x00FFFFFF, inner)):
+            wc = WNDCLASS()
+            wc.lpfnWndProc, wc.hInstance, wc.lpszClassName = defproc, inst, cls
+            wc.hbrBackground = gdi.CreateSolidBrush(colour)
+            if not user.RegisterClassW(ctypes.byref(wc)) and ctypes.get_last_error() != 1410:    # (1410: it exists already)
+                raise OSError("RegisterClass %s: error %s" % (cls, ctypes.get_last_error()))
+            hwnd = user.CreateWindowExW(0x00000008 | 0x00000080 | 0x08000000, cls, "", 0x80000000,   # topmost, no taskbar
+                                        0, 0, size, size, None, None, inst, None)                    # button, never active; a popup
+            if not hwnd:
+                raise OSError("CreateWindow %s: error %s" % (cls, ctypes.get_last_error()))
+            arr = (wintypes.POINT * len(pts))(*[wintypes.POINT(int(round(x * size)), int(round(y * size))) for x, y in pts])
+            user.SetWindowRgn(hwnd, gdi.CreatePolygonRgn(arr, len(pts), 2), True)                  # (2 = WINDING)
+            wins.append(hwnd)
+        POINTER["state"] = "ready"
+        log("our own mouse pointer is ready (shown when the pad is used and Windows shows none), size", size)
+        msg, ci, top, shown = wintypes.MSG(), CURSORINFO(), HWND(-1), False
+        while True:
+            u.real_pixels()
+            while user.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):       # (these windows' own housekeeping)
+                user.TranslateMessage(ctypes.byref(msg))
+                user.DispatchMessageW(ctypes.byref(msg))
+            now = time.time()
+            ci.cbSize = ctypes.sizeof(CURSORINFO)
+            got = bool(user.GetCursorInfo(ctypes.byref(ci)))
+            POINTER["flags"] = int(ci.flags) if got else None               # 0 = Windows shows no pointer, 1 = it does
+            POINTER["mouse"] = bool(user.GetSystemMetrics(19))              # does Windows say a mouse is installed
+            none_of_its_own = not (ci.flags & 1) or not POINTER["mouse"]
+            always = bool(HOME) or CFG.get("own_pointer") == "always"
+            want = got and now < POINTER["until"] and (none_of_its_own or always or now < POINTER["force"])
+            if want:
+                for hwnd in wins:                                           # black, then white on it; both above the game
+                    user.SetWindowPos(hwnd, top, ci.pt.x + 1, ci.pt.y + 1, 0, 0, 0x0001 | 0x0010 | 0x0040)   # NOSIZE | NOACTIVATE | SHOW
+                shown = True
+            elif shown:
+                for hwnd in wins:
+                    user.ShowWindow(hwnd, 0)
+                shown = False
+            POINTER["shown"] = shown
+            time.sleep(0.03 if now < POINTER["until"] + 2 else 0.1)
+    except Exception as e:
+        POINTER["state"] = "failed: " + str(e)[:140]
+        log("our own mouse pointer could not start:", e)
+
+
+def pointer_view():
+    """For reading from afar: is Windows showing a pointer, is ours ready, is ours on screen now."""
+    return {"ours": POINTER["state"], "windows_shows_one": None if POINTER["flags"] is None else bool(POINTER["flags"] & 1),
+            "windows_says_mouse": POINTER["mouse"], "ours_on_screen": POINTER["shown"], "size": POINTER["size"]}
+
+
 def remote_input(j):
     """The phone or iPad as this PC's mouse and keyboard (the /remote page; and the game window's pad).
     {"dx", "dy"} move, {"click": "left" / "right" / "double"}, {"scroll": +/- notches}, {"hscroll": +/-},
@@ -4546,6 +4668,8 @@ def remote_input(j):
     ctypes, wintypes = u.ctypes, u.wintypes
     pt = wintypes.POINT()
     try:
+        if any(j.get(k) for k in ("dx", "dy", "click", "scroll", "hscroll")) or j.get("pointer"):
+            pointer_wake(force=j.get("pointer") == "show")     # our own arrow, where Windows draws none (see POINTER)
         dx, dy = int(float(j.get("dx") or 0)), int(float(j.get("dy") or 0))
         if dx or dy:
             # Moved by setting the pointer's place outright (mouse_event's relative moves went nowhere on the real
@@ -4587,7 +4711,7 @@ def remote_input(j):
         ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
     except Exception:
         pass
-    return {"ok": True, "at": [pt.x, pt.y]}                     # where the pointer is now (to check from afar)
+    return {"ok": True, "at": [pt.x, pt.y], "pointer": pointer_view()}    # where the pointer is now (to check from afar)
 
 
 def corner_input(j):
@@ -5127,6 +5251,7 @@ def main():
     threading.Thread(target=standin_loop, daemon=True).start()
     threading.Thread(target=trivia_watch, daemon=True).start()
     threading.Thread(target=corner_loop, daemon=True).start()
+    threading.Thread(target=pointer_loop, daemon=True).start()
     threading.Thread(target=gfx_look, daemon=True).start()
     threading.Thread(target=line_keeper, daemon=True).start()
     threading.Thread(target=front_loop, daemon=True).start()
