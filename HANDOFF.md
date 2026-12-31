@@ -90,6 +90,28 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v183 (Dec 31, 9:45 am) -- no player change: the PCs' copies of the app get the 🔄 Update button
+
+Andrew, 9:17 am: "Add update button to admin tab". Done in bar-ticker (index.html + ticker.py, its HANDOFF Dec 31):
+a 🔄 Update button beside the health line on the PC's own admin page. It uses the player's existing
+`/api/update_now` (`update_now()`: leaves `update-now.txt`, tries `schtasks /Run /TN "Karaoke PC sync"`). This bump
+only makes apply.ps1 download the new pages. **Not known:** whether the player is allowed to start that task on
+the real PCs; if not, the update still comes at the next 15-minute check and the page says so.
+
+**Karaoke Go's game, read from the bar PC at 9:22 am** (Andrew, 9:16: "I just turned on off the game on corner"):
+```
+09:14:56 asked from the app: on=True
+09:14:56 opening tv.youtube.com, tl l, muted
+09:14:59 window on screen 2 s after opening, showing "tv.youtube.com_/live"; picture 1612x906 at 57,57
+         on a 3840x2160 screen (Windows scale 300%, at sign-in 300%)
+09:15:01 asked from the app: on=False   (three times)
+```
+The picture was the right size for Large (42% of the TV's width) on the real 3840x2160. **But "at sign-in 300%"**:
+the PC has been restarted with the TV on since the night (at 1:26 am its screen read 1280x720, i.e. sign-in scale
+100%). So the fault's condition was gone by then, and this does not show the v179 fix working; it shows the
+window is right when the PC starts with the TV on, as on Dec 25. The fix is proven only by a start with the TV
+off: then the history line will say "at sign-in 100%" with a right-sized picture. He did not try Make it big.
+
 ## v182 (Dec 31, 9:25 am) -- ...and "turned on" means the On button, not a change of service or link
 
 Told that v181 re-read the TV's size on the On button, on picking a service and on opening a link, Andrew answered
