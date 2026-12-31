@@ -4036,8 +4036,8 @@ def corner_open():
         return
     corner_kill()
     try:
-        corner_laid_for(fresh=True)                        # the game is being turned on: this is when the screen is read
-    except Exception:
+        corner_laid_for()                                  # (read here only if there is none yet: the player just started,
+    except Exception:                                      #  or the game was just turned on. See corner_set and CORNER_SCR)
         pass
     corner_allow_location()
     x, y, w, h = corner_rect()
@@ -4161,10 +4161,12 @@ def corner_screen():
     return u.GetSystemMetrics(0) or 1920, u.GetSystemMetrics(1) or 1080
 
 
-# The screen size the game window is LAID OUT for. Read when the game is turned on (an "on" from the app, and every
-# time its window is opened: a new site, a link, the player starting with the game on), then kept. Andrew, Dec 31,
-# after the tiny-window night: "I think it should only check size when I turn it on and by turning it off and on
-# again will check to see if anything changed". Until v180 it was read on every look (every 2 s). So a TV that changes
+# The screen size the game window is LAID OUT for. Read when the game is turned on (corner_set: off -> on, or the On
+# button; and once when the player starts with the game already on), then kept: through a change of service or
+# link, "make it big", a window that died and was reopened. Andrew, Dec 31, after the tiny-window night: "I think it
+# should only check size when I turn it on and by turning it off and on again will check to see if anything
+# changed"; and, of On / picking a service / opening a link: "On button" (v182; v181 re-read on all three).
+# Until v180 it was read on every look (every 2 s). So a TV that changes
 # its size while the game is on no longer moves or resizes the game by itself: the app says so (corner_size_note) and
 # off-then-on re-reads it. Everything that is not layout still uses the size right now: the pointer's limits, the
 # phone pad's scale, where the TV page moves its cards.
@@ -4831,14 +4833,19 @@ def corner_set(j):
             CORNER["sound"] = bool(j["sound"])                 # (no reopen: muting used to reload the page and lose the game)
         if "big" in j:
             CORNER["big"] = bool(j["big"])
+        was_on = bool(CORNER["on"])
         if "on" in j:
             CORNER["on"] = bool(j["on"])
             reopen = reopen or CORNER["on"]
             if not CORNER["on"]:
                 CORNER["big"] = False
         corner_save()
-    if j.get("on"):
-        CORNER_SCR[0] = None                                   # "on" from the app: read the screen again (see CORNER_SCR)
+        # The screen is read again when the game is TURNED ON: it was off and is now on (the On button, or a service
+        # or link picked while it was off), or the On button is pressed while it is on. Not when the service or the
+        # link is changed with the game already on (Andrew, Dec 31 9:14 am, asked which of the three should count:
+        # "On button"). See CORNER_SCR.
+        if CORNER["on"] and (not was_on or (j.get("on") and "site" not in j and "url" not in j)):
+            CORNER_SCR[0] = None
     asked = ["%s=%s" % (k, j[k]) for k in ("on", "site", "spot", "size", "sound", "big") if k in j]
     if "url" in j:                                             # (where the link goes is enough: links can be long)
         asked.append("link=" + (urllib.parse.urlparse(str(j["url"] or "")).netloc or "none"))

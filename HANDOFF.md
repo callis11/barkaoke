@@ -90,6 +90,18 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v182 (Dec 31, 9:25 am) -- ...and "turned on" means the On button, not a change of service or link
+
+Told that v181 re-read the TV's size on the On button, on picking a service and on opening a link, Andrew answered
+(9:14 am): **"On button"**. Read as: only turning the game on should re-read. (Karaoke Go's game history was empty
+at 9:14, so it was not "I pressed the On button".)
+- `corner_set`: `CORNER_SCR` is cleared (so the next placing reads the screen) when the game goes from off to on
+  (the On button, or a service / link picked while it was off: that turns it on), or when the On button is pressed
+  while it is on (`on` without `site` or `url`). Not when the service or link is changed with the game already on.
+- `corner_open` no longer re-reads: it reads only if there is no size yet (the player just started with the game
+  on). A window that died and is reopened keeps its size.
+- Tested (sandbox, stand-in for user32): 12 steps, each re-read / kept as above. Then on the bar PC: see below.
+
 ## v181 (Dec 31, 9:10 am) -- the game window reads the TV's size only when it is turned on
 
 Andrew, 8:45 am: "Couldn't it read the tv size when I click game on corner on then off?" and, told that it already
