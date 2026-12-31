@@ -114,7 +114,19 @@ Go's history shows what he was doing: ESPN in the corner, made big at 4:43:09 to
   why), `windows_shows_one`, `windows_says_mouse`, `ours_on_screen`.
 - No Windows setting is changed.
 - Tested (sandbox, a stand-in for user32/gdi32): the windows are made with the right styles and arrow shapes, and
-  the show / hide rule in 8 cases. **Then on the bar PC for real: see below.**
+  the show / hide rule in 8 cases.
+- **On the bar PC for real (184, 4:55 pm):** `/api/input {"pointer": "show"}` then a move: `ours` "ready",
+  `ours_on_screen` true, and the screenshot (`/api/corner/shot`) shows a white arrow with a black edge exactly at the
+  pointer (1160,660), over the karaoke page. Hidden again 15 s after the last pad use. Pointer put back at 960,540.
+- **Karaoke Go, read from the bar PC at 4:55 pm, on 184:** `pointer` = `ours` "ready", **`windows_shows_one` false**
+  (Windows itself says it is showing no pointer: the diagnosis, from the PC), `windows_says_mouse` true (so that
+  one can't be trusted: it says "mouse" with none plugged in), size 60. Not yet seen in use there.
+- The bar PC also reports `windows_shows_one` false (over the karaoke page), so at home the arrow shows with the pad
+  as well.
+- Seen in both screenshots, and in the 1:28 am one before any of this: the Windows taskbar is showing over the
+  bottom of the bar PC's karaoke page, with the Start button outlined (the taskbar has the keyboard). It was there
+  with the arrow hidden too, so it is not the arrow. Most likely the Claude desktop app on that PC taking the front
+  while the chat uses its browser. Not looked into, nothing changed.
 
 ## v183 (Dec 31, 9:45 am) -- no player change: the PCs' copies of the app get the 🔄 Update button
 
