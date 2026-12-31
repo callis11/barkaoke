@@ -124,14 +124,26 @@ those plus `pic`, `want`, `win`, `fit`; the history's "window on screen" line no
 **Tested (sandbox, no Windows here):** `win_api()` run against a stand-in for user32: the calls made and their
 order in four cases (normal; player-wide call refused; v2 refused on the thread so v1 is taken; an old Windows with
 none of the new calls), and that every later `win_api()` call sets the thread again. The history line with sizes.
-**NOT tested: on Windows at all.** Whether a region really is left unscaled is from how the symptom fits, not from
-a test. **To confirm:** Andrew turns the game on at Karaoke Go; then bar PC `/api/info` ->
+**Then tested on the bar PC on 179 (1:54 am, real Windows, 150% scale):** `px` = "player: real pixels", "thread: real
+pixels" (both calls took); game on: window found, above, picture exactly where wanted (480x270 at 28,782 of
+1920x1080); made big: 1344x756 at 288,162, exactly centred; the history lines were written. Put back to off / Prime /
+bottom left / small. So the new calls work on Windows and nothing changed where the scale was already right.
+**NOT tested: on Karaoke Go, the PC that had the fault.** Whether a region really is left unscaled is from how the
+symptom fits, not from a test. **To confirm:** Andrew turns the game on at Karaoke Go; then bar PC `/api/info` ->
 `traveller_last.diag.corner`: `screen` should read 3840x2160 (not 1280x720), `px` "real pixels", and `pic` about
 42% of the screen's width for Large. If `screen` still reads 1280x720 the TV really is in that mode and the cause
 is something else.
 
 **If it is still wrong after 179:** restarting Karaoke Go with the TV already on and on the PC's input puts it back
 in the Dec 25 state (sign-in scale = real scale), where the game window was fine.
+
+**Side effect found at 1:52 am, NOT put right:** the bar PC had been quiet at 1:27 am (idle screen, no song, open mic
+switched on, so its stand-in was on No music or Jukebox). Installing 178 restarted the stand-in and it came back
+on karaoke: the open mic has been playing in the basement since about 1:45 am. Cause: bar-ticker's
+`standin_mode_load()` drops a kept choice older than 24 h, and the ticker has been off since Dec 29. Turning it back
+to No music from the chat was refused (it changes what plays in his house without his say), so it is still
+playing; Andrew is being asked. The one-line fix (no age limit) is written but NOT pushed: it sits uncommitted in
+the chat's copy of bar-ticker, waiting for his answer too.
 
 **Still open from this report:** on Dec 25 he also wrote "Netflix is not inlargering in the center" (the screen read
 3840x2160 then, so that was not this); it was never followed up once Netflix loaded.
