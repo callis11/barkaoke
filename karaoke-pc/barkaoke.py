@@ -2512,6 +2512,31 @@ def control(what, val=None):
 #   on the traveller (only when "home" is set):  travel_loop, Downloader.from_home, travel_search, travel_words
 #       and a small server on the word finder's port, because the TV screen and the phone pages ask that port
 REMOTE = {"songs": {}, "seen": 0.0, "who": ""}                # at home: what a traveller has in its line
+# ...and its last report, kept after it has gone quiet or been switched off (in a small file, so over a restart here
+# too): /api/info "traveller_last". The live one ("traveller_diag") is only there while the traveller is calling.
+TRAVELLER_LAST_FILE = os.path.join(HERE, "traveller-last.json")
+TRAVELLER_LAST = {}
+try:
+    with open(TRAVELLER_LAST_FILE, encoding="utf-8") as f:
+        TRAVELLER_LAST.update(json.load(f))
+except Exception:
+    pass
+
+
+def traveller_keep(who, diag):
+    """Remember a traveller's report (written to the file at most once a minute, or at once when its game history grew)."""
+    try:
+        now = time.time()
+        hist = ((diag.get("corner") or {}).get("history") or [])[-1:]
+        grew = hist != TRAVELLER_LAST.get("_tail")
+        TRAVELLER_LAST.update(who=who, at=time.strftime("%b %d %H:%M:%S"), diag=diag, _tail=hist)
+        if grew or now - TRAVELLER_LAST.get("_saved", 0) > 60:
+            TRAVELLER_LAST["_saved"] = now
+            with open(TRAVELLER_LAST_FILE + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump({k: v for k, v in TRAVELLER_LAST.items() if not k.startswith("_")}, fh)
+            os.replace(TRAVELLER_LAST_FILE + ".tmp", TRAVELLER_LAST_FILE)
+    except Exception:
+        pass
 
 
 def remote_line(j, ip=""):
@@ -2528,6 +2553,8 @@ def remote_line(j, ip=""):
         if not REMOTE["songs"] and keep:
             log("a travelling player is asking for songs:", str(j.get("who") or ip)[:40])
         REMOTE.update(songs=keep, seen=now, who=str(j.get("who") or ip)[:40], diag=dict(j.get("diag") or {}, seen_from=ip))
+    if isinstance(j.get("diag"), dict) and j["diag"]:
+        traveller_keep(REMOTE["who"], REMOTE["diag"])
     st, out = WF["st"] or {}, {}
     for yt, x in keep.items():
         h = have(yt)
@@ -2613,7 +2640,10 @@ def travel_diag():
             "c_free_gb": round(shutil.disk_usage(os.path.abspath(os.sep)).free / 1e9, 1), "songs_move": SONGS_MOVE,
             "corner": {"on": CORNER.get("on"), "sound": CORNER.get("sound"), "big": CORNER.get("big"),
                        "title": w.get("title"), "snd": w.get("snd"), "snd_err": w.get("snd_err"), "found": w.get("found"),
-                       "pids": sorted(corner_pids())[:12], "site": CORNER.get("site"), "soft": corner_soft()},
+                       "pids": sorted(corner_pids())[:12], "site": CORNER.get("site"), "soft": corner_soft(),
+                       "open": CORNER_P is not None and CORNER_P.poll() is None, "above": w.get("above"), "msg": CORNER_MSG[0],
+                       "spot": CORNER.get("spot"), "size": CORNER.get("size"), "link": bool(CORNER.get("url")),
+                       "history": list(CORNER_HIST)[-20:]},
             "gfx": dict(GFX)}
 
 
@@ -3428,7 +3458,8 @@ class H(BaseHTTPRequestHandler):
                                     "travel": {"home": HOME, "ok": TRAVEL["ok"], "err": TRAVEL["err"], "home_version": TRAVEL["home_version"],
                                                "name": str(CFG.get("name") or socket.gethostname())} if HOME else None,
                                     "traveller": REMOTE["who"] if time.time() - REMOTE["seen"] < 30 else "",
-                                    "traveller_diag": REMOTE.get("diag") if time.time() - REMOTE["seen"] < 30 else None})
+                                    "traveller_diag": REMOTE.get("diag") if time.time() - REMOTE["seen"] < 30 else None,
+                                    "traveller_last": {k: v for k, v in TRAVELLER_LAST.items() if not k.startswith("_")} or None})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
         if u.path == "/api/better":                           # word finder: this one grades poorly, try another upload
@@ -3696,6 +3727,73 @@ CORNER_OPENED = [0.0]                                    # when the window was l
 CORNER_WIN = {}                                          # what the last placing found (shown as "win")
 CORNER_PIDS = {"at": 0.0, "pids": set()}
 CORNER_FIT = {}                                          # (asked w, h) -> the picture size the browser really gives
+# What happened to the game window lately, newest last, one plain line each with its day and time: what was asked
+# from the app, the window opening, what it showed, it going behind the karaoke page or closing by itself. Kept in a
+# small file so it outlives a restart, shown in /api/corner ("history") and sent home in a traveller's report.
+# Why: Andrew, Dec 31 12:07 am, "Karaoke go game on screen not working". By the time it could be looked at the game
+# was off again and the PC said nothing about the try: no message, no window, nothing to read. The same window opened
+# fine on the bar PC on the same version, so whatever went wrong was Karaoke Go's own, and it was gone.
+CORNER_HIST_FILE = os.path.join(HERE, "corner-history.json")
+CORNER_HIST = []
+CORNER_SEEN = {}
+try:
+    with open(CORNER_HIST_FILE, encoding="utf-8") as f:
+        CORNER_HIST[:] = [str(x)[:240] for x in json.load(f)][-40:]
+except Exception:
+    pass
+
+
+def corner_note(what, say=True):
+    """One line into the game window's history (and the log). Never raises."""
+    try:
+        CORNER_HIST.append(time.strftime("%b %d %H:%M:%S ") + str(what)[:200])
+        del CORNER_HIST[:-40]
+        with open(CORNER_HIST_FILE + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(CORNER_HIST, fh)
+        os.replace(CORNER_HIST_FILE + ".tmp", CORNER_HIST_FILE)
+    except Exception:
+        pass
+    if say:
+        log("game window:", what)
+
+
+def corner_watch():
+    """Called by corner_loop after every look: writes a history line when something about the game window changed.
+    Each kind of line is held back so a window that flickers can't push the useful lines out."""
+    p, w, now = CORNER_P, dict(CORNER_WIN), time.time()
+    alive = p is not None and p.poll() is None
+    found = bool(w.get("found"))
+    cur = {"on": bool(CORNER.get("on")), "open": alive, "found": found, "title": str(w.get("title") or "") if found else "",
+           "above": w.get("above") if found else None, "msg": CORNER_MSG[0] or ""}
+    old, opened = CORNER_SEEN, CORNER_OPENED[0]
+    since = max(0, int(now - opened)) if opened else 0
+    if old.get("cur"):
+        was = old["cur"]
+        if cur["on"] and was.get("on") and was.get("open") and not alive:
+            code = None
+            try:
+                code = p.poll() if p is not None else None
+            except Exception:
+                pass
+            corner_note("the window closed by itself %d s after it opened%s" % (since, "" if code is None else " (the browser ended with %s)" % code))
+        if found and old.get("found_for") != opened:
+            old["found_for"], old["title_at"], old["noted"] = opened, now, cur["title"]
+            corner_note('window on screen %d s after opening, showing "%s"%s' % (since, cur["title"][:90],
+                        ", but BEHIND the karaoke page" if cur["above"] is False else ""))
+        elif found and cur["title"] and cur["title"] != old.get("noted") and now - old.get("title_at", 0) > 8:
+            old["title_at"], old["noted"] = now, cur["title"]         # (the last title WRITTEN: one that came and stayed is not lost)
+            corner_note('now showing "%s"' % cur["title"][:90])
+        if found and was.get("found") and cur["above"] is False and was.get("above") is not False and now - old.get("behind_at", 0) > 60:
+            old["behind_at"] = now
+            corner_note("the window is BEHIND the karaoke page")
+        if cur["msg"] and cur["msg"] != was.get("msg"):
+            corner_note("message: " + cur["msg"][:140])
+    if cur["on"] and alive and not found and opened and now - opened > 20 and old.get("nowin_for") != opened:
+        old["nowin_for"] = opened
+        corner_note("no window on screen 20 s after opening (%s)" % (w.get("note") or w.get("err") or "nothing found"))
+    old["cur"] = cur
+
+
 try:
     with open(CORNER_FILE, encoding="utf-8") as f:
         CORNER.update({k: v for k, v in json.load(f).items() if k in CORNER})
@@ -3722,7 +3820,7 @@ def corner_view():
     return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
                 sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2,
                 sound_look=dict(CORNER_SND.get("last") or {}, all_err=CORNER_SND.get("all_err")),
-                recipe=corner_recipe(), soft=corner_soft(), light=bool(HOME and small_pc()))
+                recipe=corner_recipe(), soft=corner_soft(), light=bool(HOME and small_pc()), history=list(CORNER_HIST))
 
 
 def corner_tv():
@@ -3944,6 +4042,8 @@ def corner_open():
     CORNER_FIT.clear()
     CORNER_DONE[0] = None
     log("corner window opened:", corner_url(), "sound" if CORNER.get("sound") else "muted", "(graphics acceleration off)" if corner_soft() else "")
+    corner_note("opening %s, %s %s, %s%s" % (urllib.parse.urlparse(corner_url()).netloc, CORNER.get("spot"), CORNER.get("size"),
+                "sound on" if CORNER.get("sound") else "muted", ", graphics acceleration off" if corner_soft() else ""), say=False)
 
 
 WINAPI = [None]
@@ -4643,6 +4743,11 @@ def corner_set(j):
             if not CORNER["on"]:
                 CORNER["big"] = False
         corner_save()
+    asked = ["%s=%s" % (k, j[k]) for k in ("on", "site", "spot", "size", "sound", "big") if k in j]
+    if "url" in j:                                             # (where the link goes is enough: links can be long)
+        asked.append("link=" + (urllib.parse.urlparse(str(j["url"] or "")).netloc or "none"))
+    if asked:
+        corner_note("asked from the app: " + ", ".join(asked))
     if os.name == "nt":
         # The window work (closing / opening Edge, asking Windows about processes) takes many seconds on Karaoke Go's
         # Atom, longer than the app waited: the window changed but the card never heard back (Andrew, Dec 16 1 am: "on
@@ -4657,6 +4762,7 @@ def corner_apply(j, reopen):
         if not CORNER["on"]:
             corner_kill()
             CORNER_WIN.clear()
+            CORNER_SEEN.pop("cur", None)                       # (closed on purpose: not "closed by itself")
         elif (reopen and any(k in j for k in ("site", "url", "on"))) or not alive:
             if alive and "on" in j and not any(k in j for k in ("site", "url")):
                 corner_place(activate=bool(j.get("big")))      # already open and nothing to load: just place it
@@ -4680,7 +4786,8 @@ def corner_loop():
             continue
         try:
             with CORNER_LOCK:
-                alive = CORNER_P is not None and CORNER_P.poll() is None
+                corner_watch()                              # (a history line when something changed since the last look;
+                alive = CORNER_P is not None and CORNER_P.poll() is None   # first, so a window that died is seen before it is reopened)
                 if CORNER["on"] and not alive and time.time() - last_open > 60:
                     last_open = time.time()
                     corner_open()

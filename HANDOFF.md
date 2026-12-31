@@ -90,6 +90,50 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v178 (Dec 31, 1:45 am) -- the game window keeps a history; home keeps Karaoke Go's last report
+
+Andrew, Dec 31 12:07 am: "Karaoke go game on screen not working". Nothing more said. **NOT fixed: the cause is not
+known.** This version only makes the next try readable.
+
+**What was looked at (1:26 am; the one look at Karaoke Go took 78 minutes to be approved):**
+- Karaoke Go: version 177, on "Foster Cottage" Wi-Fi (signal 78), home reachable, 4.3 GB memory free, open mic
+  playing. Game: OFF, YouTube TV, top left, Large, muted, no window, **no message**. So by then he had turned it off
+  (or never got it on) and the PC had nothing to say about the try. Its log can't be read from afar.
+- Bar PC, same version, same code: turned the game on with YouTube TV at 1:27 am: window found in 12 s, title
+  "Live - YouTube TV", above the karaoke page, seen in a screenshot. Put back as it was (off, Prime, bottom left,
+  small). So the game window code works on 177; what failed is Karaoke Go's own (its sign-in, YouTube TV away from
+  home, its TV, its Edge), or something about how he used it.
+- Nothing in 175-177 touches the game window. v176 re-downloaded the phone pages to Karaoke Go; the corner card's
+  code in index.html is unchanged and the traveller-only parts were read again: nothing found.
+- The game can't be turned on at Karaoke Go from here (POST /api/corner is this-PC-only there, behind the admin PIN).
+- Seen again on the bar PC: the Windows taskbar shows over the bottom of the screen while the game window is open,
+  and with the game bottom-left it covers the lower part of the picture. Still not looked into.
+
+**The change (barkaoke.py):**
+- `CORNER_HIST` / `corner_note()` / `corner_watch()`: up to 40 plain lines, day and time first, kept in
+  `player\corner-history.json`: "asked from the app: on=True, site=yttv", "opening tv.youtube.com, tl l, muted",
+  'window on screen 6 s after opening, showing "..."' (", but BEHIND the karaoke page"), 'now showing "..."' (the
+  window's title: a sign-in or "verify your location" page shows up here), "the window is BEHIND the karaoke page",
+  "the window closed by itself N s after it opened (the browser ended with ...)", "no window on screen 20 s after
+  opening (...)", "message: ...". Each kind is held back so a flickering window can't push the rest out.
+  `corner_watch()` runs first inside corner_loop's lock, so a window that died is seen before it is reopened and a
+  window being replaced is never read half-way. Turning it off from the app is not "closed by itself".
+- `/api/corner` has `history`. A traveller's report home (`travel_diag`) has the last 20 lines plus `open`, `above`,
+  `msg`, `spot`, `size`, `link`.
+- At home `/api/info` has **`traveller_last`**: `{who, at, diag}`, the traveller's last report, kept after it goes
+  quiet or is switched off and over a restart here (`player\traveller-last.json`). `traveller_diag` is still only
+  there while it is calling. **So: read `http://localhost:5555/api/info` on the bar PC (no approval needed) and look
+  at `traveller_last.diag.corner.history` to see what Karaoke Go's game did, even hours later.**
+
+**Tested (sandbox):** the watch with made-up window states (found, title held back then written, behind once a
+minute, closed by itself with the browser's code, no window after 20 s once, message once, off from the app, a
+link, 100 extra lines stay at 40); two real players, one set as a traveller of the other: its history showed at
+home live, stayed as `traveller_last` 34 s after the traveller was stopped, and was still there after home was
+restarted. **Not tested:** on Windows with a real game window (the lines come from the same `CORNER_WIN` the app
+already shows).
+
+**Asked Andrew:** what he sees when he turns it on, and which service.
+
 ## v177 (Dec 30, 10:50 am) -- the TV's QR code follows the network (Karaoke Go starting with no Wi-Fi)
 
 Andrew, 10:02 am: "if it loses or doesnt have internet at the start. if need the update the QR code onces it does",
