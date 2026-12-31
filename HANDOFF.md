@@ -90,10 +90,56 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v179 (Dec 31, 2:05 am) -- Karaoke Go's game window "super small" and "won't go center screen": real pixels on every thread
+
+Andrew, 1:35 am (answering what he meant by "game on screen not working"): "It was supper small and karaoke go
+won't go center screen".
+
+**The likely cause (NOT seen on the PC: worked out from what it reported, and from the code):**
+- Karaoke Go's player reported its screen as **1280x720** at 1:26 am. On Dec 25, on the same 4K TV, it read
+  3840x2160. Exactly a third. Its graphics line, read once when the player starts, said **1024x768**: Windows had
+  signed in with the TV off (or on another input), at 100% scale. Then the 4K TV came on at 300%.
+- `win_api()` asked for `SetProcessDPIAware()` only. That ties a program to the scale Windows had at sign-in. With
+  the real scale now three times that, Windows hands such a program every size and position divided by 3 and
+  multiplies what it sends back: `GetSystemMetrics`, `GetWindowRect`, `SetWindowPos`. So placing still worked.
+- But `corner_place` then cuts the window to its picture with `SetWindowRgn`, and a region is not rescaled. The cut
+  was worked out in the divided numbers and applied in real pixels: the game window was cut to a third of its
+  width and height, from its top left corner. In the corner: a tiny picture. Made big: a tiny piece at the upper
+  left of where the big window sits, so it never looked centred. That is both things he said.
+- Why not before: the player had always been started with the TV already on, so sign-in scale = real scale.
+
+**The fix (barkaoke.py, `win_api()`):** the player now asks for per-monitor sizes, which have no memory of sign-in:
+`SetProcessDpiAwarenessContext(-4)` once (per-monitor v2 for the whole player), the old call kept as a fallback, and
+`SetThreadDpiAwarenessContext(-4, else -3)` on EVERY call of `win_api()`, so each thread that touches windows, the
+pointer or the screen (corner_loop, corner_apply, the web threads behind the pad and the screenshot) works in the
+screen's own pixels even if the player-wide call was refused. Every user of those APIs goes through `win_api()`
+first (checked: remote_input, type_text, corner_shot, to_front, kiosk_window, corner_*). On a PC whose scale was
+already right (the bar PC) the numbers are the same as before.
+
+**So it can be read from afar next time:** `CORNER_WIN` (and so `/api/corner` "win") has `screen`, `dpi`
+`[at sign-in, the game window's]` (96 = 100%) and `px` (what the two calls answered); the traveller's report has
+those plus `pic`, `want`, `win`, `fit`; the history's "window on screen" line now ends with e.g.
+`picture 1612x907 at 57,57 on a 3840x2160 screen (Windows scale 300%, at sign-in 100%)`.
+
+**Tested (sandbox, no Windows here):** `win_api()` run against a stand-in for user32: the calls made and their
+order in four cases (normal; player-wide call refused; v2 refused on the thread so v1 is taken; an old Windows with
+none of the new calls), and that every later `win_api()` call sets the thread again. The history line with sizes.
+**NOT tested: on Windows at all.** Whether a region really is left unscaled is from how the symptom fits, not from
+a test. **To confirm:** Andrew turns the game on at Karaoke Go; then bar PC `/api/info` ->
+`traveller_last.diag.corner`: `screen` should read 3840x2160 (not 1280x720), `px` "real pixels", and `pic` about
+42% of the screen's width for Large. If `screen` still reads 1280x720 the TV really is in that mode and the cause
+is something else.
+
+**If it is still wrong after 179:** restarting Karaoke Go with the TV already on and on the PC's input puts it back
+in the Dec 25 state (sign-in scale = real scale), where the game window was fine.
+
+**Still open from this report:** on Dec 25 he also wrote "Netflix is not inlargering in the center" (the screen read
+3840x2160 then, so that was not this); it was never followed up once Netflix loaded.
+
 ## v178 (Dec 31, 1:45 am) -- the game window keeps a history; home keeps Karaoke Go's last report
 
-Andrew, Dec 31 12:07 am: "Karaoke go game on screen not working". Nothing more said. **NOT fixed: the cause is not
-known.** This version only makes the next try readable.
+Andrew, Dec 31 12:07 am: "Karaoke go game on screen not working". Nothing more said at that point. This version only
+makes the next try readable; **the likely cause and the fix are in v179 above** (he answered at 1:35 am).
 
 **What was looked at (1:26 am; the one look at Karaoke Go took 78 minutes to be approved):**
 - Karaoke Go: version 177, on "Foster Cottage" Wi-Fi (signal 78), home reachable, 4.3 GB memory free, open mic

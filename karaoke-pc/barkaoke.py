@@ -2643,7 +2643,8 @@ def travel_diag():
                        "pids": sorted(corner_pids())[:12], "site": CORNER.get("site"), "soft": corner_soft(),
                        "open": CORNER_P is not None and CORNER_P.poll() is None, "above": w.get("above"), "msg": CORNER_MSG[0],
                        "spot": CORNER.get("spot"), "size": CORNER.get("size"), "link": bool(CORNER.get("url")),
-                       "history": list(CORNER_HIST)[-20:]},
+                       "screen": w.get("screen"), "dpi": w.get("dpi"), "px": w.get("px"), "pic": w.get("pic"), "want": w.get("want"),
+                       "win": w.get("win"), "fit": w.get("fit"), "history": list(CORNER_HIST)[-20:]},
             "gfx": dict(GFX)}
 
 
@@ -3778,8 +3779,11 @@ def corner_watch():
             corner_note("the window closed by itself %d s after it opened%s" % (since, "" if code is None else " (the browser ended with %s)" % code))
         if found and old.get("found_for") != opened:
             old["found_for"], old["title_at"], old["noted"] = opened, now, cur["title"]
-            corner_note('window on screen %d s after opening, showing "%s"%s' % (since, cur["title"][:90],
-                        ", but BEHIND the karaoke page" if cur["above"] is False else ""))
+            pic, scr, dpi = w.get("pic") or [0, 0, 0, 0], w.get("screen") or [0, 0], w.get("dpi") or [0, 0]
+            corner_note('window on screen %d s after opening, showing "%s"%s; picture %dx%d at %d,%d on a %dx%d screen%s' % (
+                        since, cur["title"][:90], ", but BEHIND the karaoke page" if cur["above"] is False else "",
+                        pic[2], pic[3], pic[0], pic[1], scr[0], scr[1],
+                        " (Windows scale %d%%, at sign-in %d%%)" % (round(dpi[1] / 0.96), round(dpi[0] / 0.96)) if dpi[0] and dpi[1] else ""))
         elif found and cur["title"] and cur["title"] != old.get("noted") and now - old.get("title_at", 0) > 8:
             old["title_at"], old["noted"] = now, cur["title"]         # (the last title WRITTEN: one that came and stayed is not lost)
             corner_note('now showing "%s"' % cur["title"][:90])
@@ -4052,14 +4056,52 @@ WINAPI = [None]
 def win_api():
     """Windows' window functions with their argument types spelled out (so handles and -1 go across right)."""
     if WINAPI[0]:
+        WINAPI[0].real_pixels()                            # (every thread that comes through here: see below)
         return WINAPI[0]
     import ctypes
     from ctypes import wintypes
     u = ctypes.WinDLL("user32", use_last_error=True)
+    # REAL pixels, on every thread, whatever Windows' "scale" is and whenever the TV came on.
+    # Until v178 this was SetProcessDPIAware() alone, which ties the player to the scale Windows had AT SIGN-IN.
+    # Karaoke Go, Dec 31 ("It was super small and karaoke go won't go center screen"): it had signed in with the TV
+    # off (1024x768 at 100%), then the 4K TV came on at 300%. From then on Windows handed this player every size
+    # divided by 3 (the screen read 1280x720, on Dec 25 it read 3840x2160), EXCEPT the cut that trims the game window
+    # to its picture (SetWindowRgn is not rescaled): the window was placed right and then cut to a third of its width
+    # and height from its top left corner. Tiny in the corner, and tiny and off to the upper left when made big.
+    # "Per-monitor" awareness has no such memory: sizes are the screen's own pixels, the same units the cut uses.
+    # Set for the whole player where Windows allows it, and again on each thread that asks (allowed at any time).
+    u.dpi_how = []
     try:
-        u.SetProcessDPIAware()                             # real pixels, not Windows' scaled ones
+        f = u.SetProcessDpiAwarenessContext
+        f.restype, f.argtypes = wintypes.BOOL, [ctypes.c_void_p]
+        u.dpi_how.append("player: real pixels" if f(ctypes.c_void_p(-4)) else "player: Windows had already fixed its scale")
+    except Exception:
+        u.dpi_how.append("player: this Windows has no per-screen setting")
+    try:
+        u.SetProcessDPIAware()                             # (older Windows, or the line above refused: at least this)
     except Exception:
         pass
+    try:
+        t = u.SetThreadDpiAwarenessContext
+        t.restype, t.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+
+        def real_pixels():
+            try:
+                return bool(t(ctypes.c_void_p(-4)) or t(ctypes.c_void_p(-3)))     # per-monitor v2, else v1
+            except Exception:
+                return False
+    except Exception:
+        def real_pixels():
+            return False
+    u.real_pixels = real_pixels
+    u.dpi_how.append("thread: real pixels" if real_pixels() else "thread: as the player")
+    try:
+        for name, res, args in (("GetDpiForSystem", wintypes.UINT, []), ("GetDpiForWindow", wintypes.UINT, [wintypes.HWND])):
+            fn = getattr(u, name)
+            fn.restype, fn.argtypes = res, args
+        u.dpi_ok = True
+    except Exception:
+        u.dpi_ok = False
     H, I, L = wintypes.HWND, ctypes.c_int, ctypes.c_long
     u.ENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, H, wintypes.LPARAM)
     for name, res, args in (
@@ -4370,6 +4412,12 @@ def corner_place(activate=False):
              front=u.GetForegroundWindow() == hwnd)
     d["above"] = above()
     d["top"] = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
+    try:                                                   # Windows' scale at sign-in and the game window's own (96 = 100%):
+        d["screen"] = list(corner_screen())                # when they differ, sizes used to come out wrong (see win_api)
+        d["dpi"] = [u.GetDpiForSystem(), u.GetDpiForWindow(hwnd)] if u.dpi_ok else None
+        d["px"] = list(u.dpi_how)
+    except Exception:
+        pass
     if any(d.get(k) != CORNER_WIN.get(k) for k in ("above", "found", "pic", "ins")) or d.get("err"):
         log("corner window:", json.dumps(d))
     CORNER_WIN.clear()
