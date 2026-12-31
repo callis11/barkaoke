@@ -2643,7 +2643,8 @@ def travel_diag():
                        "pids": sorted(corner_pids())[:12], "site": CORNER.get("site"), "soft": corner_soft(),
                        "open": CORNER_P is not None and CORNER_P.poll() is None, "above": w.get("above"), "msg": CORNER_MSG[0],
                        "spot": CORNER.get("spot"), "size": CORNER.get("size"), "link": bool(CORNER.get("url")),
-                       "screen": w.get("screen"), "dpi": w.get("dpi"), "px": w.get("px"), "pic": w.get("pic"), "want": w.get("want"),
+                       "screen": w.get("screen"), "laid_for": w.get("laid_for"), "dpi": w.get("dpi"), "px": w.get("px"),
+                       "pic": w.get("pic"), "want": w.get("want"),
                        "win": w.get("win"), "fit": w.get("fit"), "history": list(CORNER_HIST)[-20:]},
             "gfx": dict(GFX)}
 
@@ -3787,6 +3788,13 @@ def corner_watch():
         elif found and cur["title"] and cur["title"] != old.get("noted") and now - old.get("title_at", 0) > 8:
             old["title_at"], old["noted"] = now, cur["title"]         # (the last title WRITTEN: one that came and stayed is not lost)
             corner_note('now showing "%s"' % cur["title"][:90])
+        scr, laid = w.get("screen"), w.get("laid_for")
+        if cur["on"] and found and scr and laid and list(scr) != list(laid) and old.get("size_note") != (tuple(scr), tuple(laid)):
+            old["size_note"] = (tuple(scr), tuple(laid))
+            corner_note("the screen is now %dx%d; the game is laid out for %dx%d, read when it was turned on (off and on re-reads it)" % (
+                        scr[0], scr[1], laid[0], laid[1]))
+        elif scr and laid and list(scr) == list(laid):
+            old.pop("size_note", None)                     # (the same again: a later change gets its own line)
         if found and was.get("found") and cur["above"] is False and was.get("above") is not False and now - old.get("behind_at", 0) > 60:
             old["behind_at"] = now
             corner_note("the window is BEHIND the karaoke page")
@@ -3821,7 +3829,8 @@ def corner_view():
         screen = list(corner_screen()) if os.name == "nt" else [1920, 1080]
     except Exception:
         screen = [1920, 1080]
-    return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0], page=corner_url(), title=CORNER_WIN.get("title", ""),
+    return dict(CORNER, ok=True, open=alive, msg=CORNER_MSG[0] or (corner_size_note(screen) if os.name == "nt" else ""),
+                laid_for=list(CORNER_SCR[0]) if CORNER_SCR[0] else None, page=corner_url(), title=CORNER_WIN.get("title", ""),
                 sites=[{"id": k, "name": v[0]} for k, v in CORNER_SITES.items()], win=dict(CORNER_WIN), screen=screen, v=2,
                 sound_look=dict(CORNER_SND.get("last") or {}, all_err=CORNER_SND.get("all_err")),
                 recipe=corner_recipe(), soft=corner_soft(), light=bool(HOME and small_pc()), history=list(CORNER_HIST))
@@ -4026,6 +4035,10 @@ def corner_open():
         CORNER_MSG[0] = "No Edge or Chrome on this PC"
         return
     corner_kill()
+    try:
+        corner_laid_for(fresh=True)                        # the game is being turned on: this is when the screen is read
+    except Exception:
+        pass
     corner_allow_location()
     x, y, w, h = corner_rect()
     args = [exe, "--app=" + corner_url(), "--user-data-dir=" + os.path.join(HERE, "corner-browser"),
@@ -4143,14 +4156,46 @@ def win_api():
 
 
 def corner_screen():
+    """The screen's size right now."""
     u = win_api()
     return u.GetSystemMetrics(0) or 1920, u.GetSystemMetrics(1) or 1080
+
+
+# The screen size the game window is LAID OUT for. Read when the game is turned on (an "on" from the app, and every
+# time its window is opened: a new site, a link, the player starting with the game on), then kept. Andrew, Dec 31,
+# after the tiny-window night: "I think it should only check size when I turn it on and by turning it off and on
+# again will check to see if anything changed". Until v180 it was read on every look (every 2 s). So a TV that changes
+# its size while the game is on no longer moves or resizes the game by itself: the app says so (corner_size_note) and
+# off-then-on re-reads it. Everything that is not layout still uses the size right now: the pointer's limits, the
+# phone pad's scale, where the TV page moves its cards.
+CORNER_SCR = [None]
+
+
+def corner_laid_for(fresh=False):
+    if fresh or not CORNER_SCR[0]:
+        CORNER_SCR[0] = tuple(corner_screen())
+    return CORNER_SCR[0]
+
+
+def corner_size_note(live=None):
+    """"" when all is well, or the line for the app when the screen is no longer the size the game was laid out for."""
+    try:
+        laid = CORNER_SCR[0]
+        if not (CORNER.get("on") and laid):
+            return ""
+        live = tuple(live or corner_screen())
+        if tuple(laid) == live:
+            return ""
+        return "The TV's size changed since the game was turned on (%dx%d then, %dx%d now). Turn the game off and on again." % (
+            laid[0], laid[1], live[0], live[1])
+    except Exception:
+        return ""
 
 
 def corner_rect(size=None):
     """Where the picture goes on the screen: x, y, w, h. `size` = the size the browser really gave, when it wouldn't
     go as small as asked."""
-    sw, sh = corner_screen() if os.name == "nt" else (1920, 1080)
+    sw, sh = corner_laid_for() if os.name == "nt" else (1920, 1080)
     w = int(sw * (0.7 if CORNER.get("big") else CORNER_SIZES.get(CORNER.get("size"), 0.33)))
     h = int(w * 9 / 16)
     if size:
@@ -4414,6 +4459,7 @@ def corner_place(activate=False):
     d["top"] = bool(u.GetWindowLongW(hwnd, -20) & 0x8)
     try:                                                   # Windows' scale at sign-in and the game window's own (96 = 100%):
         d["screen"] = list(corner_screen())                # when they differ, sizes used to come out wrong (see win_api)
+        d["laid_for"] = list(CORNER_SCR[0]) if CORNER_SCR[0] else None
         d["dpi"] = [u.GetDpiForSystem(), u.GetDpiForWindow(hwnd)] if u.dpi_ok else None
         d["px"] = list(u.dpi_how)
     except Exception:
@@ -4791,6 +4837,8 @@ def corner_set(j):
             if not CORNER["on"]:
                 CORNER["big"] = False
         corner_save()
+    if j.get("on"):
+        CORNER_SCR[0] = None                                   # "on" from the app: read the screen again (see CORNER_SCR)
     asked = ["%s=%s" % (k, j[k]) for k in ("on", "site", "spot", "size", "sound", "big") if k in j]
     if "url" in j:                                             # (where the link goes is enough: links can be long)
         asked.append("link=" + (urllib.parse.urlparse(str(j["url"] or "")).netloc or "none"))

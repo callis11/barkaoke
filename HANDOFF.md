@@ -90,6 +90,31 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v181 (Dec 31, 9:10 am) -- the game window reads the TV's size only when it is turned on
+
+Andrew, 8:45 am: "Couldn't it read the tv size when I click game on corner on then off?" and, told that it already
+read it on every look, 9:02 am: **"I think it should only check size when I turn it on and by turning it off and on
+again will check to see if anything changed"**. His rule, done as asked.
+
+- `CORNER_SCR` / `corner_laid_for()`: the screen size the game window is LAID OUT for. Read (a) every time the
+  window is opened (`corner_open`: On from off, a site, a link, reopened after it died, the player starting with
+  the game on) and (b) on any "on" from the app even when the window is already open. Kept otherwise.
+  `corner_rect()` uses it. Before, `corner_rect()` read the screen on every look (every 2 s).
+- Not layout, so still the size right now (`corner_screen()`): the pointer's limits (`remote_input`), the phone
+  pad's scale (`/api/corner` "screen"), where the TV page moves its cards (`corner_tv`).
+- When the two differ while the game is on, the app's game card says so (`corner_size_note()`, sent as the view's
+  `msg` when there is no other message: "⚠️ The TV's size changed since the game was turned on (3840x2160 then,
+  1024x768 now). Turn the game off and on again."), and the history gets one line. `/api/corner` has `laid_for`;
+  `win` and the traveller's report have it too.
+- **What this changes in practice (told to Andrew):** a TV that goes off and comes back no longer disturbs the game
+  (it keeps the layout it had). But a PC that starts with the game ON and the TV OFF lays the game out for
+  Windows' no-TV size (1024x768): when the TV comes on the game is small until he turns it off and on. Before
+  v181 that case corrected itself within 2 seconds.
+- Tested (sandbox, a stand-in for user32 whose screen size can be changed): read at turn-on; kept through TV off /
+  TV back / a change to 1080p, also when made big; re-read by off-then-on and by picking a site; "big" alone does
+  not re-read; the app's line appears and clears; the history line (once per change).
+- The v179 fix (real pixels) is still **not confirmed on Karaoke Go**: its game history was empty at 9:00 am.
+
 ## v180 (Dec 31, 8:50 am) -- no code change here: the bar PC's copy of the app is refreshed (music choice no longer expires)
 
 Andrew said "Yes" at 8:43 am to both things asked at the end of the night's work:
