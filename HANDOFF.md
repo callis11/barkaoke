@@ -90,6 +90,35 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v185 (Dec 31, 11:07 pm) -- no player change: the PCs' copies of the app stop falling back to the old PiKaraoke view
+
+New Year's Eve, party running on Karaoke Go. Andrew, 9:26 pm: "Current karaoke song is way off" (told: switch to the
+karaoke version, 🔁 Wrong version, or 👎 Words were off; which song was never said). 10:42 pm: a screenshot of the
+app (192.168.4.95, "Karaoke Go Top 10" on it): a big white box under "✕ Close song search", the line reading
+"(getting it 78%)" with no ⬆ 🔁 ✕, "What is this". 10:43: "Karaoke go has nothing to do with it". 10:47: "Yes,
+it's messing everything up.. create a clean version".
+- **Cause (from the code, reproduced in the sandbox; NOT seen on his PC):** the app's side (bar-ticker's
+  `PiKaraoke.poll()`) learned which player it talks to only from this player's `/api/info`, once a minute, 2 s
+  limit, and took ANY failure for "a plain PiKaraoke". `/api/info` is heavy here (`have()` for every song, twice;
+  `mem_info()` walks every process), so a busy PC misses 2 s, and the app drops to its old PiKaraoke view: no
+  Add a song box, no Karaoke / Sing along switch, no Wrong version, no ⬆ 🔁 ✕, the old white "Find & add songs"
+  box, and on the guests' page no karaoke / sing-along choice. He was right that it is not a Karaoke Go thing:
+  the bar PC's copy and the ticker's had the same hole.
+- **Fix (bar-ticker, its HANDOFF Dec 31, 11 pm; commit 659cb17):** the player's own `/now_playing` answer says
+  which player it is (`holding_file` / `alt_ready`), a slow or failed `/api/info` changes nothing, a stand-in
+  starts as `barkaoke`, and the old search box closes itself. This bump only makes apply.ps1 download the new
+  ticker.py / index.html for the PCs' copies (bar-ticker pushed 11:00:47 pm, number raised 6 min later).
+- **Tested (sandbox, bar-ticker `tools/which-player-test/`):** a pretend player taking 5 s over `/api/info`: old
+  app `pikaraoke` for as long as it ran (135 s), new `barkaoke` from second 3; a plain PiKaraoke still reads
+  `pikaraoke`; Chrome at phone size: old page = his screenshot, new page = the normal view. NOT tested on a PC.
+- **When it goes in:** at the PC's first 15-minute check with nobody's song playing or waiting (after 3 hours of
+  waiting it goes in anyway), or at once with 🔄 Update on the admin page (v183, still untried on a real PC). The
+  player restarts for the update; the line is kept (line.json).
+- **Not done (next):** make `/api/info` light or give the app a light "who are you" page: `standin_place()` in
+  bar-ticker (3 s limit) still needs `/api/info` for the place name and the PIN, and home's check of a traveller
+  uses it too. Not known: how long `/api/info` really takes on Karaoke Go (nobody has timed it).
+- **Still open from tonight:** which song was "way off" and whether it was the words or the upload.
+
 ## v184 (Dec 31, 5:10 pm) -- the player draws its own mouse pointer when the phone pad is used (a PC with no mouse)
 
 Andrew, 4:44 pm, at the cottage: "Karaoke go has no mouse", then "It like recognize it but can't see it". Karaoke

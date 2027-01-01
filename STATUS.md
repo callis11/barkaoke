@@ -1,6 +1,6 @@
 # STATUS — what's true right now (keep this short; history lives in HANDOFF.md)
 
-_Last updated: Dec 30, 2026, 10:50 am by Claude. Update this page whenever something here changes._
+_Last updated: Dec 31, 2026, 11:07 pm by Claude. Update this page whenever something here changes._
 
 ## The two karaoke PCs (same program, `pc-version.txt`; Karaoke Go = `travel.json` with "home")
 | | Bar PC (basement) | Karaoke Go (travel) |
@@ -46,3 +46,4 @@ _Last updated: Dec 30, 2026, 10:50 am by Claude. Update this page whenever somet
 - 🔄 Update button on the PC's own admin page (Karaoke Go: 🔒 Admin, beside the health line), v183: installs the newest version now, or says it's already on it. Not yet tried on a real PC.
 - **No mouse plugged in (Karaoke Go):** Windows draws no pointer then. From v184 the player draws its own arrow on the TV while the phone pad is used and for 25 s after the game is made big. On Karaoke Go always; at home only when Windows shows none.
 - The bar PC's copy of the app keeps its music choice (No music / Jukebox on the PC) until the ticker is back, however long that is (v180; before, a choice older than a day was dropped at the next restart, and the open mic played in the empty basement from 1:45 to 8:44 am on Dec 31). Bar PC set back to No music at 8:44 am with Andrew's yes.
+- **The app fell back to the old PiKaraoke view on a busy PC** (white "Find & add songs" box, no Add a song, no ⬆ 🔁 ✕, "(getting it 78%)"; Andrew, New Year's Eve on Karaoke Go): the app took a slow `/api/info` for "a plain PiKaraoke". Fixed in bar-ticker, reaches the PCs with v185: the player's own `/now_playing` answer says which player it is. NOT confirmed on a real PC. Next: make `/api/info` light (the place name and the PIN still wait on it).
