@@ -1051,9 +1051,6 @@ def word_shifts(lrc, words):
     return round(d, 2), n, sorted((lrc[i][0], dl) for i, dl in got.items())
 
 
-def shift_from_words(lrc, words):
-    d, n, _ = word_shifts(lrc, words)
-    return d, n
 
 
 def timed_from_words(lrc, words, via):
@@ -1994,9 +1991,6 @@ def plays_fine(g, video=False):
     return acceptable(g, True) if video else g.get("words") != "F"
 
 
-def g_rank(g):
-    r = lambda v: "ABCDF".index(v) if v and v in "ABCDF" else 5
-    return (r(g.get("overall")), r(g.get("on_time")), r(g.get("fill")))
 
 
 def same_song(a, b):

@@ -1603,7 +1603,6 @@ def watchdog():
 # Wi-Fi and types its password. Windows' own `netsh wlan` does the work. The password goes phone -> the stand-in
 # (admin PIN) -> here (127.0.0.1 only) -> a Windows Wi-Fi profile; it is never logged or kept anywhere else.
 WIFI = {"nets": [], "scan_at": 0.0, "last": None, "busy": False, "net": {"online": True, "ssid": ""}, "net_at": 0.0}
-WIFI_LOCK = threading.Lock()
 
 
 def wifi_cmd(args, timeout=20):

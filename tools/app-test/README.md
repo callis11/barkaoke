@@ -23,11 +23,12 @@ command line of its own that doesn't contain those names, or it stops the shell 
 | The list, in the word finder alone | `python3 /tmp/wf/test_reports.py` | 18 of 18 |
 | Home PC: its own app, the list in Chrome | `run_homeonly.sh`, then `python3 /tmp/cut/home_test.py` | 14 of 14 |
 | Karaoke Go: report from away, arcade PC redoes it, review, no link home | `run_pair.sh`, then `python3 /tmp/cut/pair_test.py` | 18 of 18 |
-| A whole evening through the app's server (85 steps) | `run_side.sh new`, then `python3 /tmp/cut/cmp_evening.py /tmp/rig/evening-old.json /tmp/rig/evening-new.json` (`run_side.sh old` makes the other file from the ticker's program) | 77 the same; the 8 that differ are listed in HANDOFF.md, version 186 |
+| A whole evening through the app's server (85 steps) | `run_side.sh new` (it takes the app from the repository as it is now), then `python3 /tmp/cut/cmp_evening.py OTHER.json /tmp/rig/evening-new.json`. To compare with the version before a change, keep that version's `evening-new.json` under another name first. (`run_side.sh old` makes `evening-old.json` from the ticker's program as it was before Jan 1, 2027, if a copy of it is in `/tmp/rig/standin-old`.) | only the differences you meant: HANDOFF.md, versions 186 and 187, list theirs |
 | A guest adds a song through the guests' page | `python3 /tmp/r5/guest_add.py http://127.0.0.1:8101 http://127.0.0.1:5555` | the player's line grows by one |
+| A guest taps a song on an idea tab, takes it back, Surprise me | `python3 /tmp/r5/guest_ideas.py http://127.0.0.1:8101 http://127.0.0.1:5555` | 13 of 13 |
 | The app won't start -> back to the old program by itself | `run_fallback.sh` | "failed twice: running the older copy", and it answers |
 | An update's early stop of the app doesn't count later | `run_reset.sh` | never says "failed twice" |
-| Karaoke Go's start-up time | `run_go.sh` | the app answers in the first second |
+| Karaoke Go's start-up time | `run_go.sh` | "the phone app answered 0.2 s after the player was started" (the first second) |
 
 ## Comparing a page before and after an edit
 Put the two versions of `karaoke-pc/app` in `/tmp/r5/before` and `/tmp/r5/after`, start each with

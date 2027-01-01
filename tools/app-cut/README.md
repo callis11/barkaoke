@@ -30,6 +30,26 @@ else was left behind. The cut was done by tools, not by hand, and each step was 
    `round5_css.py`: the handful of rules a tool can't judge.
 - `where.js`, `outline.js`, `deps.js`, `inner.js`: small lookers used along the way.
 
+## Round 6 (PC version 187): what nothing used any more
+Andrew, Jan 1: "Any unused code can be remove." The guests' page still carried the Spotify jukebox's half of itself
+(votes, vote-to-skip, "on Spotify" after the line, the jukebox's own idea tabs and their loader). A PC's page never
+showed any of it: with the jukebox or no music picked, a PC's page shows one card saying so.
+
+    node fold.js play.html f1.html round6-fold.json      # SG.mode === "jukebox" is always false here: fold it out
+    node drop_unused2.js f1.html f2.html                  # what that left with nothing reading it
+    python3 round6_play.py f2.html f3.html                # the rest by exact replacement (stops if a text isn't found once)
+    node drop_unused2.js f3.html f4.html && node css_prune.js f4.html f5.html
+
+- `fold.js` (new): folds expressions that are always true or always false out of a page's script and simplifies
+  what that leaves (`if (false)` goes, `c ? a : b` picks a side), by splicing the source, so what stays is
+  untouched.
+- `drop_unused2.js` (new): removes declarations nothing reads, by scope. A top-level name only goes when it appears
+  nowhere else in the whole file.
+- `css_prune.js`: now also takes `!name` (a class that is never on), and reads classes built inside `${...}`.
+  Rerun on the version-186 pages with this fix it removes exactly the same rules as it did then.
+- In `app.py`: the answers' `spq`, `asked` and `note` (nothing reads them), `Plays.asked`, two unused names. In
+  `barkaoke.py` and `wordfinder.py`: three names nothing referred to (`srv/cutlib.py`'s `prune` finds them).
+
 ## What was kept on purpose
 - The folder on the PC is still `C:\ProgramData\karaoke\standin`, and the music choice is still kept in
   `standin-mode.json`: the Top 10, the admin PIN and that choice live there, and nothing is deleted on a PC.

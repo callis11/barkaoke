@@ -14,6 +14,7 @@
     "acorn-walk": "^8.3.5",
     "eslint": "^8.57.1",
     "postcss": "^8.5.35",
-    "postcss-selector-parser": "^7.2.1"
+    "postcss-selector-parser": "^7.2.1",
+    "eslint-scope": "^7.2.2"
   }
 }

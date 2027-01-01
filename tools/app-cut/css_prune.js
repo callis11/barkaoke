@@ -3,10 +3,12 @@
 //     can never match: it goes, and a rule with no selectors left goes with it (and an empty @media, an unused
 //     @keyframes, an unused @font-face);
 //  2. the classes given on the command line are always on <body> in this page ("standin", "simple"): they are taken
-//     out of the selectors ("body.standin #x" becomes "#x"; ":not(.standin)" can never match and goes).
+//     out of the selectors ("body.standin #x" becomes "#x"; ":not(.standin)" can never match and goes). A class
+//     given as "!name" is NEVER on in this page: a selector with it can never match, and ":not(.name)" always does.
 // The formatting of what stays is untouched. Prints what went.
 const fs = require("fs"), postcss = require("postcss"), sp = require("postcss-selector-parser");
-const [inp, out, ...always] = process.argv.slice(2);
+const [inp, out, ...flags] = process.argv.slice(2);
+const always = flags.filter(f => !f.startsWith("!")), never = flags.filter(f => f.startsWith("!")).map(f => f.slice(1));   // "!name": a class that is NEVER on in this page
 const html = fs.readFileSync(inp, "utf8");
 const rest = html.replace(/<style>[\s\S]*?<\/style>/g, "");
 const words = new Set(rest.match(/[A-Za-z_][\w-]*/g));
@@ -24,8 +26,8 @@ if (/(?<![\w-])id=\\?["'][^"']*\$\{/.test(rest)) { console.log("an id is built f
 const script = [...rest.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n");
 const classWords = new Set();
 const addAll = t => (t.match(/[A-Za-z_][\w-]*/g) || []).forEach(w => classWords.add(w));
-for (const m of rest.matchAll(/class=\\?"([^"]*)/g)) addAll(m[1].replace(/\$\{[^}]*\}/g, " "));
-for (const m of script.matchAll(/(["'`])([A-Za-z][\w-]*(?: [A-Za-z][\w-]*){0,4})\1/g)) addAll(m[2]);
+for (const m of rest.matchAll(/class=\\?"((?:[^"$]|\$\{(?:[^{}]|\{[^{}]*\})*\}|\$)*)/g)) addAll(m[1]);      // (the pieces inside ${...} too: class="dn${x ? " rz" : ""}")
+for (const m of script.matchAll(/(["'`])(\s*[A-Za-z][\w-]*(?: [A-Za-z][\w-]*){0,4}\s*)\1/g)) addAll(m[2]);
 for (const m of script.matchAll(/(?:querySelector(?:All)?|closest|matches|\$)\(\s*["'`]([^"'`]*)["'`]/g)) (m[1].match(/\.[A-Za-z_][\w-]*/g) || []).forEach(w => classWords.add(w.slice(1)));
 const seen = name => classWords.has(name) || pieces.some(p => name.startsWith(p) && name.length <= p.length + 12);
 const gone = [];
@@ -38,6 +40,10 @@ function check(selector) {           // -> the selector to keep (maybe changed),
       if (dead) return;
       let inNot = false;
       for (let p = n.parent; p; p = p.parent) if (p.type === "pseudo" && /^:(not|is|where|has)$/.test(p.value)) inNot = p.value;
+      if (n.type === "class" && never.includes(n.value)) {
+        if (inNot === ":not") { let q = n.parent; while (q && !(q.type === "pseudo" && q.value === ":not")) q = q.parent; if (q) { q.remove(); folded++; } return; }   // :not(.never) is always true
+        dead = true; return;
+      }
       if (n.type === "class" && always.includes(n.value)) {
         if (inNot === ":not") { dead = true; return; }
         n.remove(); folded++;

@@ -74,10 +74,6 @@
   .teamPick button { font:inherit; font-weight:800; font-size:18px; padding:12px 6px; border-radius:12px; border:2px solid var(--tc); background:#0b0d12; color:var(--tc); }
   .teamPick button.on { background:var(--tc); color:#000; }
   .teamPick small { display:block; font-size:12px; font-weight:600; opacity:.8; }
-  .vote { flex:none; font:inherit; font-weight:800; font-size:15px; padding:7px 11px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
-  .vote.on { background:var(--gold); color:#000; border-color:var(--gold); }
-  .vskip { margin-top:10px; width:100%; font:inherit; font-weight:700; font-size:15px; padding:10px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#ff8a8a; }
-  .vskip:disabled { opacity:.5; }
   .chips { display:flex; gap:6px; overflow-x:auto; padding:10px 0 6px; margin:0 -4px; scrollbar-width:none; }
   .chips::-webkit-scrollbar { display:none; }
   .chips button { flex:none; font:inherit; font-size:15px; font-weight:700; padding:9px 12px; border-radius:999px; border:1px solid var(--line); background:#0b0d12; color:var(--dim); }
@@ -324,20 +320,17 @@ function singPaint() {
   if (!named || !SG) return;
   const n = SG.now;
   $("#sgNow").innerHTML = n ? `<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">${esc(n.track)}</div>
-      <div class="dim">${esc(n.artist)}${SG.singer ? `${n.artist ? " · " : ""}<b style="color:var(--gold)">${esc(SG.singer)}</b> ${SG.mode === "jukebox" ? "picked it" : "is singing"}` : ""}</div>
-      ${SG.mode === "jukebox" ? `<button class="vskip" id="sgSkipVote">👎 Vote to skip <small>${SG.skip_votes || 0}/${SG.skip_need || 3}</small></button>` : ""}`
+      <div class="dim">${esc(n.artist)}${SG.singer ? `${n.artist ? " · " : ""}<b style="color:var(--gold)">${esc(SG.singer)}</b> ${"is singing"}` : ""}</div>
+      ${""}`
     : `<div class="cat">Now playing</div><div class="dim" style="margin-top:4px">Nothing yet. Pick a song!</div>`;
   const line = SG.requests || [];
-  const juke = SG.mode === "jukebox", me = name.toLowerCase();
-  $("#sgLine").innerHTML = (juke && line.length ? '<p class="dim" style="margin:6px 0 4px;font-size:14px">Tap 👍 on songs you want sooner. Most votes play first.</p>' : "") +
+  const me = name.toLowerCase();
+  $("#sgLine").innerHTML = ("") +
     (line.length ? line.map((r, i) => {
-      const mine = (r.voters || []).includes(me);
       return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}${r.starts_in != null && !r.getting ? ` · 🎤 up in ~${upIn(r.starts_in)}` : ""}</small>${prepBar(r)}</span>
-        <span class="rowBtns">${juke ? `<button class="vote ${mine ? "on" : ""}" data-u="${esc(r.uri)}">👍 ${r.votes || 0}</button>` : ""}${
-          r.who.toLowerCase() === me && (r.id || r.uri) ? `<button class="unpick" data-id="${esc(r.id || "")}" data-u="${esc(r.uri || "")}">✕ Remove</button>` : juke ? "" : `<span>${esc(r.who)}</span>`}</span></div>`; }).join("")
+        <span class="rowBtns">${""}${
+          r.who.toLowerCase() === me && (r.id || r.uri) ? `<button class="unpick" data-id="${esc(r.id || "")}" data-u="${esc(r.uri || "")}">✕ Remove</button>` : `<span>${esc(r.who)}</span>`}</span></div>`; }).join("")
     : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>');
-  if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
-    SG.spq.map(t => `<div class="row" style="opacity:.75"><span>${esc(t.track)}</span><span>${esc(t.artist.split(",")[0])}</span></div>`).join("");
   if (typeof ideasPaint === "function") ideasPaint();
   if (typeof kindPaint === "function") kindPaint();
 }
@@ -351,15 +344,7 @@ $("#sgLine").onclick = async e => {
     $("#sgMsg").textContent = a.error || "Removed. Pick another whenever you like.";
     return singPoll();
   }
-  const b = e.target.closest("button.vote"); if (!b) return;
-  b.classList.toggle("on"); if (navigator.vibrate) navigator.vibrate(15);
-  await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "vote", who: name, uri: b.dataset.u})}).catch(() => {});
-  singPoll(); };
-$("#sgNow").onclick = async e => { const b = e.target.closest("#sgSkipVote"); if (!b || b.disabled) return;
-  b.disabled = true; if (navigator.vibrate) navigator.vibrate(25);
-  const r = await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "vote_skip", who: name})}).then(r => r.json()).catch(() => ({}));
-  $("#sgMsg").textContent = r.error || (r.skipped ? "Skipped! Next song coming up." : `Vote counted. ${r.left} more and it's skipped.`);
-  singPoll(); };
+};
 async function singPoll() {
   if (view !== "sing") return;
   try { SG = await (await fetch("/api/songs")).json(); singPaint(); } catch (e) {}
@@ -560,36 +545,11 @@ const IDEAS = {
     ["Twist And Shout", "The Beatles"], ["I Love Rock 'N Roll", "Joan Jett & the Blackhearts"], ["Stand By Me", "Ben E. King"],
     ["These Boots Are Made for Walkin'", "Nancy Sinatra"], ["Should I Stay or Should I Go", "The Clash"], ["Mamma Mia", "ABBA"]]},
   random: {label: "🎲 Surprise me", note: "Five random picks. Tap again for more"},
-  // jukebox mode: songs to just play
-  asked: {label: "🙋 Most requested", note: AWAY ? `What guests ask for the most on ${PLACE}` : "What guests ask for the most down here", juke: true},
-  g_country: {label: "🤠 Country", note: "Popular country on Spotify", genre: "country", juke: true},
-  g_newcountry: {label: "🆕 New country", note: "Country from the last few years", genre: "newcountry", juke: true},
-  g_rock: {label: "🎸 Rock", note: "Popular rock on Spotify", genre: "rock", juke: true},
-  g_classic: {label: "🤘 Classic rock", note: "The classics", genre: "classic", juke: true},
-  g_pop: {label: "🎶 Pop", note: "Pop from the last few years", genre: "pop", juke: true},
-  g_hiphop: {label: "🎤 Hip-hop", note: "Popular hip-hop on Spotify", genre: "hiphop", juke: true},
-  g_party: {label: "🎉 Party", note: "Get the room going", genre: "party", juke: true},
-  g_80s: {label: "🕺 80s", note: "Hits from the 80s", genre: "80s", juke: true},
-  g_90s: {label: "📼 90s", note: "Hits from the 90s", genre: "90s", juke: true},
-  g_2000s: {label: "💿 2000s", note: "Hits from the 2000s", genre: "2000s", juke: true},
-  jrandom: {label: "🎲 Surprise me", note: "Five random songs from a random style. Tap again for more", juke: true},
 };
-// which tabs show in each mode (Music tab on the owner's phone: Karaoke or Jukebox)
-const TABS = {
-  karaoke: ["home", "top", "taylor", "faves", "tonight", "country", "duets", "room", "xmas", "decades", "easy", "random"],
-  jukebox: ["home", "asked", "taylor", "tonight", "g_country", "g_newcountry", "g_rock", "g_classic", "g_pop", "g_hiphop", "g_party", "g_80s", "g_90s", "g_2000s", "xmas", "jrandom"],
-};
-const GEN = {};          // style -> songs from Spotify (or "loading" / "err")
-function loadGenre(key) {
-  if (GEN[key]) return;
-  GEN[key] = "loading";
-  fetch("/api/songs?genre=" + key).then(r => r.json()).then(j => { GEN[key] = j.results && j.results.length ? j.results : "err"; ideasPaint(); })
-    .catch(() => { GEN[key] = "err"; ideasPaint(); });
-}
-let tabsMode = "";
+// the tabs of song ideas
+const TABS = ["home", "top", "taylor", "faves", "tonight", "country", "duets", "room", "xmas", "decades", "easy", "random"];
+let tabsDrawn = false;
 let ideaTab = "home", ideaRandom = [], ideaBusy = false, ideaPage = -1;   // -1 = just the first 10
-let ideaRandomGenre = "country";
-const pickRandomGenre = () => { const ks = Object.values(IDEAS).filter(l => l.genre).map(l => l.genre); ideaRandomGenre = ks[Math.floor(Math.random() * ks.length)]; };
 try { ideaTab = localStorage.getItem("idea_tab") || "home"; } catch (e) {}
 if (!IDEAS[ideaTab]) ideaTab = "home";
 const norm = s => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
@@ -616,17 +576,6 @@ function ideaList() {
   const fav = s => ({track: s.track, artist: s.artist, uri: s.uri});   // no counts on the chart, just its place (Dec 25)
   if (ideaTab === "home") return (SG.faves || []).slice(0, 10).map(fav);
   if (ideaTab === "faves") return (SG.faves || []).slice(10).map(fav);
-  if (ideaTab === "asked") return (SG.asked || []).map(s => ({track: s.track, artist: s.artist, uri: s.uri, sub: `asked ${s.n}×`}));
-  const g = IDEAS[ideaTab].genre || (ideaTab === "jrandom" ? ideaRandomGenre : null);
-  if (g) {
-    loadGenre(g);
-    const L = Array.isArray(GEN[g]) ? GEN[g] : [];
-    if (ideaTab === "jrandom") {
-      if (!ideaRandom.length && L.length) { const pool = L.slice(); for (let i = 0; i < 5 && pool.length; i++) ideaRandom.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); }
-      return ideaRandom.map(s => ({track: s.track, artist: s.artist, uri: s.uri}));
-    }
-    return L.map(s => ({track: s.track, artist: s.artist, uri: s.uri}));
-  }
   if (ideaTab === "tonight") return (SG.tonight || []).map(s => ({track: s.track, artist: s.artist, uri: s.uri, sub: (s.who ? s.who + " · " : "") + s.at}));
   if (ideaTab === "random") {
     if (!ideaRandom.length) {
@@ -642,12 +591,10 @@ function ideasPaint() {
   if (!SG) return;
   if (ideaBusy || document.querySelector('#sgIdeas [data-armed="1"]')) return;   // looking a song up, or waiting for the second tap: don't redraw under their finger
   if (SG.pk) readyLoad();
-  const mode = SG.mode === "jukebox" ? "jukebox" : "karaoke";
-  if (tabsMode !== mode) {                                // the owner switched Karaoke / Jukebox: different lists
-    tabsMode = mode;
-    if (!TABS[mode].includes(ideaTab)) { ideaTab = "home"; ideaPage = -1; }
-    $("#sgTabs").innerHTML = TABS[mode].map(k => `<button data-k="${k}">${k === "tonight" && mode === "jukebox" ? "🌙 Played tonight" : IDEAS[k].label}</button>`).join("");
-    $("#sgPickCat").textContent = mode === "jukebox" ? "Put on a song" : "Pick your song";
+  if (!tabsDrawn) {
+    tabsDrawn = true;
+    if (!TABS.includes(ideaTab)) { ideaTab = "home"; ideaPage = -1; }
+    $("#sgTabs").innerHTML = TABS.map(k => `<button data-k="${k}">${IDEAS[k].label}</button>`).join("");
   }
   $("#sgTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === ideaTab));
   $("#sgTabNote").textContent = IDEAS[ideaTab].note;
@@ -658,18 +605,15 @@ function ideasPaint() {
   if (ideaPage >= pages) ideaPage = pages - 1;
   const from = ideaPage < 0 ? 0 : ideaPage * PER;
   const L = ALL.slice(from, ideaPage < 0 ? 10 : from + PER);
-  const gk = IDEAS[ideaTab].genre || (ideaTab === "jrandom" ? ideaRandomGenre : null);
-  const empty = gk ? (GEN[gk] === "err" ? "Couldn't load these from Spotify right now. Try another tab or search above." : "Loading songs from Spotify…")
-    : ideaTab === "asked" ? "Nothing requested yet. Once guests start asking for songs, the favorites show here."
-    : ideaTab === "home" ? (AWAY ? `Nothing yet. Every song sung on ${PLACE} gets counted, so this fills up as you go.` : "Nothing yet. Every song played down here gets counted, so this fills up as you go.")
+  const empty = ideaTab === "home" ? (AWAY ? `Nothing yet. Every song sung on ${PLACE} gets counted, so this fills up as you go.` : "Nothing yet. Every song played down here gets counted, so this fills up as you go.")
     : ideaTab === "faves" ? "Not enough songs yet. Once more than 10 have been played, the rest show here."
     : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
   $("#sgIdeas").innerHTML = L.length ? L.map((s, i) => {
-    const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track)), juke = SG.mode === "jukebox";
-    const rd = SG.pk && !juke ? readyMark(s) : null, justAdded = Date.now() - (ADDED[norm(s.track)] || 0) < 6000;
+    const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track));
+    const rd = SG.pk ? readyMark(s) : null, justAdded = Date.now() - (ADDED[norm(s.track)] || 0) < 6000;
     const rdy = rd === 1 ? `<small class="done">✅ Ready now · words checked</small>` : rd === 0 ? `<small class="soon">⏳ On the PC · words still being checked</small>` : "";
-    return `<div class="idea"><span class="n">${from + i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${rdy}${done ? `<small class="done">✓ ${juke ? "played" : "sung"} tonight</small>` : ""}</span>
-      <button data-i="${i}" class="${w ? "wait" : justAdded ? "added" : ""}" ${w ? "disabled" : ""}>${w ? "In line" : justAdded ? "✓ Added" : juke ? "▶ Play" : "🎤 Sing"}</button></div>`;
+    return `<div class="idea"><span class="n">${from + i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${rdy}${done ? `<small class="done">✓ ${"sung"} tonight</small>` : ""}</span>
+      <button data-i="${i}" class="${w ? "wait" : justAdded ? "added" : ""}" ${w ? "disabled" : ""}>${w ? "In line" : justAdded ? "✓ Added" : "🎤 Sing"}</button></div>`;
   }).join("") : `<p class="dim" style="margin:8px 0 0">${empty}</p>`;
   if (ALL.length > 10) $("#sgIdeas").innerHTML += ideaPage < 0
     ? `<button class="more" data-p="0">Show all ${ALL.length} ▾</button>`
@@ -683,10 +627,10 @@ function ideasPaint() {
       $("#sgTabs").scrollIntoView({block: "start", behavior: "smooth"}); return; }
     const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
     const s = L[+b.dataset.i];
-    let pick = s.uri && !(SG && SG.pk) ? s : null;          // karaoke PC: find this song's karaoke version / music video first
+    let pick = null;                                        // find this song's karaoke version / music video first
     ideaBusy = true;
     if (!pick && b.dataset.armed === "1" && b._pick) pick = b._pick;   // second tap: same song, no new search
-    if (!pick && SG.pk) {                                   // already on the karaoke PC with its words checked: no search, no wait
+    if (!pick) {                                            // already on the karaoke PC with its words checked: no search, no wait
       const h = readyHit(s);
       if (h && h[0] === 1 && h[1] && h[5]) pick = {yt: h[1], track: s.track, title: h[2] || s.track, artist: s.artist, secs: h[3] || 0, channel: h[4] || "", kind: sgKind, ready: true, words: 1};
     }
@@ -703,9 +647,9 @@ function ideasPaint() {
         const ok = x => !x.other && whole(x).includes(norm(s.track)) && (!aw.length || aw.some(w => whole(x).includes(w)));
         pick = (r.results || []).find(x => x.ready && ok(x)) || (r.results || []).find(ok) || null;
       } catch (err) {}
-      b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing"; b.disabled = false;
+      b.textContent = "🎤 Sing"; b.disabled = false;
       $("#sgMsg").textContent = "";
-      if (!pick) { ideaBusy = false; $("#sgMsg").textContent = `Couldn't find that one${SG.pk ? "" : " on Spotify"}. Try searching above.`;
+      if (!pick) { ideaBusy = false; $("#sgMsg").textContent = "Couldn't find that one. Try searching above.";
         flash(`Couldn't find "${esc(s.track)}"<small>Try typing it in the search box at the top.</small>`, true); return; }
     }
     ideaBusy = false;
@@ -713,7 +657,7 @@ function ideasPaint() {
     b.disabled = true; b.textContent = "✓ Adding…";         // one tap puts it in line (✕ Remove in Up next takes it back)
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
       body: JSON.stringify(Object.assign({who: name}, pick))})).json();
-    b.disabled = false; b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
+    b.disabled = false; b.textContent = "🎤 Sing";
     if (a.error) { flash(esc(a.error), true, 6000); return; }
     if (navigator.vibrate) navigator.vibrate(20);
     ADDED[norm(s.track)] = Date.now(); b.textContent = "✓ Added"; b.classList.add("added");
@@ -723,8 +667,7 @@ function ideasPaint() {
   };
 }
 $("#sgTabs").onclick = e => { const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.k === "random" || b.dataset.k === "jrandom") ideaRandom = [];
-  if (b.dataset.k === "jrandom") pickRandomGenre();
+  if (b.dataset.k === "random") ideaRandom = [];
   ideaTab = b.dataset.k; ideaPage = -1; try { localStorage.setItem("idea_tab", ideaTab); } catch (e) {} ideasPaint(); };
 { let saved = null; try { saved = localStorage.getItem("play_view"); } catch (e) {}
   if (saved !== "trivia") view = "sing";                     // a first-time guest lands on the songs

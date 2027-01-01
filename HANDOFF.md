@@ -91,6 +91,50 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
+## v187 (Jan 1, 2027, 3:30 pm) -- unused code removed (no change to what the PCs do)
+
+Andrew, Jan 1, 1:30 pm, after the v186 report said a few dormant leftovers remained: "Any unused code can be
+remove. Ticker needs to play words or what song is on". The ticker's half (the big one: its stand-in mode and
+plain-PiKaraoke support are gone, and the sign now names the song when "Words" is picked and a song has none) is
+in `callis11/bar-ticker` HANDOFF, same date. Here:
+
+- **The guests' page (`karaoke-pc/app/play.html`, 746 -> 689 lines):** the Spotify jukebox's half of it is gone:
+  👍 votes and "Vote to skip", "Then on Spotify:" after the line, the jukebox's own idea tabs (Most requested, the
+  eleven styles, its Surprise me) and their loader. A PC's page never showed any of it: with the jukebox or no
+  music picked it shows one card saying so, and that card is unchanged. The twelve karaoke idea tabs are as they were.
+- **`karaoke-pc/app/app.py` (1,261 -> 1,254):** the answers no longer carry `spq`, `asked` (guests' page) or `note`
+  (app page): no page reads them, including a page left open from before. `Plays.asked` and two unused local names
+  went with them. Still answered for a page left open since before 186: `"on"`, `"standin"`, `"juke_on"`,
+  `"follow"`, `"app": "barkaoke"` and `"words": false` (the old page took a missing `words` to mean "a sign is
+  showing the words").
+- **`barkaoke.py`:** `WIFI_LOCK` (1 line). **`wordfinder.py`:** `shift_from_words`, `g_rank` (6 lines). Nothing in
+  the repository referred to any of the three. `fastvoice.py`, `voicealign.py`: nothing unused found.
+- **Kept on purpose, still not "unused":** the fall-back to the old copy of the app on the PC's disk
+  (`ticker.py --standin`, in `app_cmd` / `standin_loop`): it is the safety net until 186+ has been seen working
+  on both real PCs. Take it out after that. The "that button is for the jukebox" answer in `app.py` (an old page
+  left open can still send a vote). The folder name `standin` and `standin-mode.json` on the PC (nothing is
+  deleted on a PC).
+- iPad copies rebuilt (`tools/ipad/build.py --check`: up to date). `apply.ps1`, `sync.ps1`: not touched.
+- **How:** `tools/app-cut/`, "Round 6": `fold.js` (new), `drop_unused2.js` (new), `round6_play.py`, `css_prune.js`.
+
+**Tested (sandbox, `tools/app-test/`, all on the final files):**
+- Home PC's app in Chrome: 14 of 14. Karaoke Go end to end (report from away, arcade PC redoes it, review):
+  18 of 18. The list in the word finder: 18 of 18.
+- New `guest_ideas.py`: a guest taps a song on an idea tab and it is in the player's line, ✕ Remove takes it back
+  out, Surprise me gives a new five, a tab name saved by an older page opens the first tab: 13 of 13, and the same
+  13 on the page as it was. `guest_add.py` (the search box): the line grows by one.
+- Guests' page, old against new in Chrome, six idea tabs and the "karaoke is off" card: the same elements, boxes and
+  colours (two tabs differed only because the two test copies had counted different plays). Every control pressed
+  with the same recorded answers: 51 presses each, the same things sent. The four removed style rules matched
+  nothing on the old page.
+- The 85-step evening, 186 against 187: the only differences are the three removed fields, a time stamp, the
+  sandbox's free memory, and one step where the pretend word finder happened to be running this time.
+- The app won't start -> the old copy by itself (62 s, as before). An update's early stop doesn't count later.
+  Karaoke Go's app answers 0.2 s after the player starts.
+- **NOT tested:** on Windows, on either real PC, with the real arcade PC. Whether 185 or 186 ever installed on the
+  PCs is still not known; 187 installs the same way (check below is the same as 186's, with `version` 187 and
+  `code` 10faf092c9).
+
 ## v186 (Jan 1, 2027, 1:45 pm) -- the karaoke PCs have their OWN app (nothing from the ticker's project); "Words were off" is a real list
 
 Andrew, Jan 1, 11:12 am: "Get the code cleaned up". Then: "Karaoke go should have nothing to do with bar night

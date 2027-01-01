@@ -372,11 +372,6 @@ class Plays:
             real += [x for x in m if x not in real][:least - len(real)]
         return [{"track": x["track"], "artist": x["artist"]} for x in real[:n]]
 
-    def asked(self, n=25):
-        """Songs guests have requested the most."""
-        with self.lock:
-            return [{"uri": "spotify:track:" + x["key"], "track": x["track"], "artist": x["artist"], "n": x["sung"]}
-                    for x in self.merged("sung") if x["sung"]][:n]
 
 
     def tonight(self):
@@ -527,7 +522,7 @@ class Player:
                 self.cfg = json.load(fh)
         except (OSError, ValueError):
             self.cfg = {}
-        self.now, self.queue, self.up, self.err, self.note = None, [], False, "", ""
+        self.now, self.queue, self.up, self.err = None, [], False, ""
         self.seen_at = 0.0
 
     def active(self):
@@ -689,7 +684,7 @@ class Player:
             self.now, self.up, self.err, self.seen_at = n, True, "", time.time()
             self.push_hits()
             return n
-        except Exception as e:
+        except Exception:
             self.up = False
             self.err = "Can't reach the karaoke PC at " + self.base() + ". Is it on and the player running?"
             return None
@@ -697,8 +692,8 @@ class Player:
     def status(self):
         n = self.now or {}
         return {"on": self.active(), "url": self.named(), "addr": self.base(), "up": self.up, "err": self.err if self.active() else "",
-                "words": False, "note": self.note, "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
-                "app": "barkaoke",                                # (for a page opened before Jan 2027: it asked which player this is)
+                "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
+                "app": "barkaoke", "words": False,                # (for a page opened before Jan 2027: it asked which player this is, and whether a sign shows the words)
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
                          "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused")), "kind": n.get("kind") or "karaoke",
                          "alt_ready": bool(n.get("alt_ready")), "switching": bool(n.get("switching")), "id": n.get("id")} if n.get("now_playing") else None),
@@ -795,7 +790,6 @@ def player_loop():
     while True:
         try:
             if not PLAYER.active():
-                PLAYER.note = ""
                 time.sleep(2)
                 continue
             n = PLAYER.poll(with_queue=(tick % 3 == 0))
@@ -989,10 +983,10 @@ def make_handler():
                     return self.send(200, {"ok": PLAYER.up, "pk": True, "app": "barkaoke", "mode": "pikaraoke", "music_on": True,
                                            "requests": PLAYER.guest_line() if PLAYER.up else [],
                                            "now": {"track": n.get("now_playing"), "artist": "", "playing": not n.get("is_paused")} if n.get("now_playing") else None,
-                                           "singer": n.get("now_playing_user") or None, "each": REQUESTS_EACH, "spq": [],
-                                           "faves": PLAYS.faves(), "tonight": PLAYS.tonight(), "asked": PLAYS.asked()})
+                                           "singer": n.get("now_playing_user") or None, "each": REQUESTS_EACH,
+                                           "faves": PLAYS.faves(), "tonight": PLAYS.tonight()})
                 juke = MUSIC.get("mode") == "jukebox" and MUSIC.get("music_on", True)    # Jukebox on the PC or No music: no line to join
-                self.send(200, {"ok": False, "requests": [], "now": None, "singer": None, "each": REQUESTS_EACH, "spq": [],
+                self.send(200, {"ok": False, "requests": [], "now": None, "singer": None, "each": REQUESTS_EACH,
                                 "mode": "jukebox" if juke else "off", "music_on": bool(juke),
                                 "off": ["The jukebox is playing tonight", "Karaoke is off right now. Ask the host to turn it on."] if juke
                                 else ["The music is off right now", "Ask the host to turn karaoke on."]})
@@ -1017,7 +1011,6 @@ def make_handler():
         def do_POST(self):
             path = self.path.split("?")[0]
             n = int(self.headers.get("Content-Length") or 0)
-            q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
             if n > 2_000_000:
                 return self.send(413, {"error": "too big"})
             body = self.rfile.read(n)
