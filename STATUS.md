@@ -1,6 +1,6 @@
 # STATUS — what's true right now (keep this short; history lives in HANDOFF.md)
 
-_Last updated: Dec 31, 2026, 11:07 pm by Claude. Update this page whenever something here changes._
+_Last updated: Jan 1, 2027, 1:45 pm by Claude. Update this page whenever something here changes._
 
 ## The two karaoke PCs (same program, `pc-version.txt`; Karaoke Go = `travel.json` with "home")
 | | Bar PC (basement) | Karaoke Go (travel) |
@@ -9,7 +9,7 @@ _Last updated: Dec 31, 2026, 11:07 pm by Claude. Update this page whenever somet
 | Address at home | 192.168.4.100 (:5555 player, :80 front door) | 192.168.4.90 (:5555 player, :8080 phone app) |
 | Songs | C:\Users\karaoke\karaoke-songs (~4,500) | D:\karaoke-songs (250 GB card), copies from home over Tailscale |
 | Word timing | does it all | none (asks home) |
-| Phone app | served by the ticker Pi (192.168.5.0) | served by itself (stand-in), admin PIN |
+| Phone app | the ticker's app (Pi, 192.168.5.0) while the ticker is on; the PC's own app (`karaoke-pc/app`) while it's off | always its own app (`karaoke-pc/app`), admin PIN; never looks for a ticker |
 | Game in the corner | works, mute works (v140) | works on 155: muted, found by profile (v153) |
 
 ## Rules that bite
@@ -18,7 +18,9 @@ _Last updated: Dec 31, 2026, 11:07 pm by Claude. Update this page whenever somet
 - Karaoke Go: no PowerShell process lookups in loops (they never answer on the Atom): use psutil (`procs_psutil`, `kill_profile`, `browser_profile`).
 - Karaoke Go's mouse / window / sound controls answer only through its PIN app (v156). Reading `/api/info`, `/api/corner` is open.
 - Mouse pointer: Windows hides it when no real mouse is plugged in. Both PCs have a USB mouse attached for this (Andrew's choice); Mouse Keys stays off.
-- App pages must parse as ES2019 (old iPad mini 2): no `??`, `?.`; iPad copies via `bar-ticker/tools/ipad/build.py`.
+- **The PCs' phone app is this repository's own since v186: `karaoke-pc/app/`** (app.py + pages; standard Python only). Nothing of it comes from bar-ticker. A change to the PCs' pages is made here; a change to the ticker's own app (bar-ticker) no longer reaches the PCs. No 6-minute wait: the PCs take the app from the same commit as the player.
+- App pages must parse as ES2019 (old iPad mini 2): no `??`, `?.`; iPad copies via `tools/ipad/build.py` here (the ticker's own: `bar-ticker/tools/ipad/build.py`).
+- Before pushing an app change: `tools/app-test/README.md` (the real player, app and pages on Linux, in Chrome).
 - Fire TV: 192.168.4.33 (reserved in eero), ADB allowed. TV is sent "home" only when leaving Karaoke on the TV.
 - Andrew wants: plain English, push without asking (just tell), HANDOFF updated every change.
 
@@ -47,3 +49,5 @@ _Last updated: Dec 31, 2026, 11:07 pm by Claude. Update this page whenever somet
 - **No mouse plugged in (Karaoke Go):** Windows draws no pointer then. From v184 the player draws its own arrow on the TV while the phone pad is used and for 25 s after the game is made big. On Karaoke Go always; at home only when Windows shows none.
 - The bar PC's copy of the app keeps its music choice (No music / Jukebox on the PC) until the ticker is back, however long that is (v180; before, a choice older than a day was dropped at the next restart, and the open mic played in the empty basement from 1:45 to 8:44 am on Dec 31). Bar PC set back to No music at 8:44 am with Andrew's yes.
 - **The app fell back to the old PiKaraoke view on a busy PC** (white "Find & add songs" box, no Add a song, no ⬆ 🔁 ✕, "(getting it 78%)"; Andrew, New Year's Eve on Karaoke Go): the app took a slow `/api/info` for "a plain PiKaraoke". Fixed in bar-ticker, reaches the PCs with v185: the player's own `/now_playing` answer says which player it is. NOT confirmed on a real PC. Next: make `/api/info` light (the place name and the PIN still wait on it).
+- **v186 (Jan 1, 2027): each PC runs its own app; NOT yet seen on a real PC.** After it installs, check `http://<pc>:5555/api/standin?test=1`: `"program": "app.py"` and `"ok": true`; the player's log says "started the phone app: app.py ...". If it says "the phone app failed twice", the PC went back to the ticker's old copy by itself (still works): read `C:\ProgramData\karaoke\standin\standin.log` for why. Karaoke Go's app should now open within seconds of the player starting (it used to take 30-45 s).
+- **👎 Words were off is a list (v186):** the word finder at home keeps it (`reports.json`), redoes the song (a sing-along's voice timing on the arcade PC when its helper is on), then the row waits in the app under the playing song for 👍 Fixed / 👎 Still off / ✕. Works from Karaoke Go (kept there and sent when home answers) and on the ticker's app. Tested in the sandbox only; to confirm with the real arcade PC: does a row come back "Redone by the arcade PC (DESKTOP-...)".

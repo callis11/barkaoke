@@ -24,8 +24,14 @@ this whole system until Dec 10. The Pi is kept as a spare.
   stays asleep and the player answers on that port itself: it asks home (`/api/remote/words`), and keeps every
   answer beside the songs (`<songs>\words`), so a song sung before has its words with no link home.
 - Searching is home's search: home's whole library first, then YouTube from home.
-- A travelling player always serves its own phone pages (the "stand-in"), also at home: the ticker at home belongs
-  to the PC at home.
+- A travelling player always serves its own phone app, also at home, and from the first second after it starts
+  (`karaoke-pc/app`: this project's own since PC version 186, nothing of it comes from the ticker's project). It
+  never looks for a ticker: the ticker at home belongs to the PC at home.
+- 👎 Words were off works from a traveller (PC version 186). The song goes on home's list (`/api/remote/redo`), home
+  redoes its words (a sing-along's voice timing on the arcade PC when its helper is on), and the row then waits in
+  the app, on either PC, for 👍 Fixed or 👎 Still off (`/api/remote/reports`). With no link home the report is kept
+  beside the songs (`<songs>\words\reports-to-send.json`) and goes home by itself when home answers. The playing
+  song's report card (Words / On time) shows too.
 - Trivia works too (PC version 107): the host starts a game from the Trivia card in the app, guests tap 🧠 Trivia
   on the page they picked songs on, and the questions and scores show on the TV between songs. "Name that tune"
   is left out: it plays through Spotify on the ticker.
@@ -69,8 +75,6 @@ wait a minute, scan the code on the TV.
 
 - Switching a song between its karaoke version and its music video works, but the other version is only copied
   when someone asks for the switch, so the first switch of a song waits for a copy.
-- The phone app's report cards and "words were off" button talk to the real word finder: on a traveller they
-  show nothing.
 - The old mini PC is Windows 10, which no longer gets security updates. Use it on Wi-Fi you trust.
 - Its built-in drive is small. `"songs": "D:\\karaoke"` in travel.json puts the copies on a USB drive.
 - A Raspberry Pi as the traveller is not built. The TV screen is a web page, and the open question is whether a

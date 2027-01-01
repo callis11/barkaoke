@@ -21,6 +21,7 @@ place for karaoke PC code.** PC version at the move: **101** (the numbering carr
   no line break at the end: write it with `printf`). No force-push. Andrew types passwords himself. Never forward
   router ports. Nothing is deleted on the PC. Update this file after every change.
 - **A chat that only has bar-ticker attached must add this repository to its session first** (`callis11/barkaoke`).
+- **(Jan 1, 2027, PC version 186: this bullet is history. The PCs' phone app is now `karaoke-pc/app/` here.)**
 - **What did NOT move:** the phone remote and the guest page (`index.html`, `play.html`) and `ticker.py`, which also
   serves them on the PC when there is no ticker ("stand-in"), plus `pictures.py`, icons and fonts. They are the
   ticker's and stay in bar-ticker; `apply.ps1` here still downloads them from there. A change to the phone pages
@@ -89,6 +90,107 @@ history of how this was built. New karaoke notes go ABOVE the line. Ticker notes
 # Handoff: bar ticker + karaoke PC (as of Dec 12, 2026, 8:55 am)
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
+
+## v186 (Jan 1, 2027, 1:45 pm) -- the karaoke PCs have their OWN app (nothing from the ticker's project); "Words were off" is a real list
+
+Andrew, Jan 1, 11:12 am: "Get the code cleaned up". Then: "Karaoke go should have nothing to do with bar night
+ticker, it has to be on for the app to open"; "Should only look for songs to play from karaoke pc and arcade pc";
+"Also if I hit the words are off does that go into a Que to be checked and fixed". Asked three things, his answers:
+separation = **"Fully its own app"**; song sources = **"Leave it as it is"** (nothing changed there); words off =
+**"Yes, build the list"**, then: "'Words were off' becomes a real list that also works from Karaoke Go and get sent
+back to arcade pc and redone and reviewed".
+
+### 1. The PCs' own app: `karaoke-pc/app/`
+- **Before:** a PC's phone app was the ticker's program (`bar-ticker/ticker.py --standin`, 10,838 lines, needs
+  Pillow) and the ticker's pages (`index.html` 6,133 lines, `play.html`), downloaded from bar-ticker by apply.ps1.
+- **Now:** `karaoke-pc/app/` here: `app.py` (1,261 lines, standard Python only), `index.html` (1,094), `play.html`
+  (746), their old-iPad copies, manifests, icons, `trivia.json`. apply.ps1 installs them from THIS repository at the
+  same commit as everything else (`$REF`), into the same folder as before (`C:\ProgramData\karaoke\standin`: the
+  Top 10, the admin PIN and the music choice live there, so the name stays). **Nothing of the app comes from
+  bar-ticker any more.** The Spotify-words engine's two files (`ticker.py`, `pictures.py` from bar-ticker) are now
+  fetched only on a home PC where that engine is switched on (`engine\on.txt`), never on a traveller.
+- **The player** (`barkaoke.py`: `app_cmd`, `standin_loop`) starts `app.py --port 8080 --place home` or
+  `--place travel:<name>`. A travelling player starts it at once (`STANDIN["up"]` begins as `not HOME`); before, it
+  waited three failed looks for a ticker. Measured here with no link home: old, the app answered after 30.7 s and
+  the front door pointed at a ticker until then; new, player, app and front door all answer in the first second.
+  A travelling player never looks for the ticker (that was already so: `ticker_answers()`).
+- **Safety net:** the ticker's old files stay on each PC (nothing is deleted there). If `app.py` stops within 25 s of
+  starting twice in a row and `ticker.py` is still in the folder, the player runs `ticker.py --standin` until its
+  next restart and logs "the phone app failed twice". One early stop does not count once the app has then run 60 s
+  (apply.ps1 itself stops the app once, right after the player restarts, to swap in the new files).
+  `/api/standin?test=1` now says which `"program"` it started and accepts either (`data-place=` on the page).
+- **How it was cut** (tools, not by hand; `tools/app-cut/README.md`): the server by reachability from the
+  program's start; the page in five rounds. The last round removed the "is this the ticker or a PC standing in?"
+  switch from the pages (always a PC now), the GitHub-Pages demo, pick'em (needs the ticker's scores), name that
+  tune (the ticker's Spotify), the report-cards box (a PC's page never showed it), 275 style rules that could no
+  longer match anything, and every mention of the ticker in what a person reads. `app.py` is hand-edited from now
+  on; the tools are the record.
+- **What a person sees differently:** the title is "Bar Karaoke" at home (the place's name on a traveller);
+  "Put the TV on the PC with the TV's own remote" without "With the ticker off"; in Jukebox the note ends "Guests
+  add songs only in Karaoke"; trivia's three questions with é / ° can no longer come out as "PokÃ©mon", "212Â°F"
+  (Windows reads a text file its own way unless told; the file is read as UTF-8 now. Not checked whether his PCs
+  showed it). Everything else on the page is where it was.
+- **Rule change:** a change to the PCs' phone pages is made HERE (`karaoke-pc/app/`), then
+  `python3 tools/ipad/build.py` for the iPad copies, then the number. No 6-minute wait: the PCs take the app from
+  the same commit as the player. A change to the ticker's own app is still a bar-ticker change, and no longer
+  reaches the PCs.
+
+### 2. "Words were off" is a list (`wordfinder.py`; the answer to his question was "no, it wasn't")
+- **Before:** at home the button made the word finder redo that song's words once; nothing was kept, nobody was
+  told how it came out, and nothing asked a person to check. On Karaoke Go away from home it could not work at
+  all: the page asked `karaoke.local:5556` from the phone (the bar PC's name), and the travelling player's own
+  word port had no `/redo` (read from the code, not seen on his phone: a tap on New Year's Eve did nothing).
+- **Now, the word finder keeps `reports.json` beside itself.** `/redo?file=&from=<place>` adds a row (what the words
+  were: line count, source, grades) BEFORE the saved words are thrown away, and the song goes first in line. The
+  worker's `reports_step()` walks each row: `redoing` (words found again) -> `timing` (a sing-along's voice timing:
+  first in the fast line, which is the arcade PC's when its helper is on; the row records `by`, e.g. "the arcade
+  PC (DESKTOP-...)") -> `done`, with how far the lines moved and whether it passes its check now. Then it **waits
+  for a person**: 👍 Fixed closes it (kept two weeks), 👎 Still off sends a sing-along round once more the slow,
+  careful way (`VA_HAND` / `VA_FIRST`) and a karaoke version to be read again from the start, ✕ takes it off.
+  A second report of the same song is one row with a count and both places. `/reports` (+ `mark=ok|off|drop&file=`)
+  is the list; `/status?grades=1` carries it too. The list survives a restart.
+- **From Karaoke Go:** its word port answers `/redo` and `/reports` by asking home (`travel_redo`,
+  `travel_reports` -> home's `/api/remote/redo`, `/api/remote/reports`). With no link home the report is kept in
+  `<songs>\words\reports-to-send.json` and sent by `travel_loop` when home answers ("👎 Saved. It goes home as soon
+  as home answers", "1 waiting to go home"). A row home's word finder doesn't know is dropped; if home answers
+  but its word finder doesn't, the report waits.
+- **In the apps:** a phone only ever asks the app (`/api/wf?words= | redo= | reports=1 | mark=`), never port 5556
+  itself, so the playing song's report card (Words / On time) now shows on a PC's own app too. On a traveller
+  `redo` and `mark` need the admin PIN (403 without). The list sits under the playing song: "👎 Words were off:
+  1 to check · 1 being redone". The same list is on the ticker's app at home (bar-ticker 55b484f, its HANDOFF Jan 1).
+- **"Should only look for songs to play from karaoke pc and arcade pc": left exactly as it is**, his choice.
+
+### Tested (sandbox; real `barkaoke.py`, real `app.py` and pages, real list code; `tools/app-test/README.md`)
+- The list in the word finder alone: 18 of 18. Home PC's own app in Chrome: 14 of 14. Karaoke Go end to end
+  (report away -> home's list marked "from Karaoke Go" -> "Redone by the arcade PC ... the lines moved about 0.7 s"
+  -> Fixed / Still off / ✕ -> home switched off: report kept, "1 waiting to go home" -> home back: it arrives by
+  itself): 18 of 18. The ticker's app: 12 of 12.
+- An 85-step evening through the server, old program against new: 77 answers identical. The 8 that differ, all
+  meant: a jukebox button and a guest's add while karaoke is off now say so in plain words; TV volume asked of a
+  PC says "Only this PC's own volume can be changed from here"; an unknown button is refused (400) instead of
+  ignored; the ticker's own two pages (`/api/state`, `/api/party`) aren't there (404); memory figures; a time stamp.
+- The pages before and after the last clean-up, in Chrome, home and Karaoke Go, idle and playing: every element
+  on screen in the same place with the same colours (about 300 each), except the wording above. Every control
+  pressed on both (115 on the home page, 116 on Karaoke Go's, 57 on the guests' page) with the same recorded
+  answers: they send the same things, except that starting trivia no longer sends the name-that-tune settings.
+  All 300 removed style rules tried on the old page through a trivia game and a song search: none matched anything
+  but the parts removed on purpose. A guest added a song through the new guests' page and it joined the line.
+- The safety net, as it would be on a PC after the update (the NEW pages beside the OLD program): a broken `app.py`
+  -> back to `ticker.py --standin` after two tries (62 s), and the new pages work on it (0 script errors).
+  An early stop, 80 s of running, another early stop: stays on `app.py`, never "failed twice".
+- `tools/ps-check.py` on apply.ps1: 0 problems (parser only: PowerShell was not run). iPad copies: build `--check`
+  up to date, both load with 0 errors.
+- **NOT tested:** on Windows or on either PC; the word finder's real video work with the list; the real arcade PC
+  helper (a pretend one stood in); the Pi. **Not known:** whether v185 ever went in.
+
+### Not done (next)
+- bar-ticker still carries `--standin` and the stand-in branches of its pages (unused by an updated PC).
+- `app.py` still has dormant pieces from its origin (a `"words"` / `"note"` in the player's status, `trivia_web`,
+  the `spotify` wrapper around the music choice); the guests' page still has its `SG.pk` checks and Spotify-style
+  idea tabs. They do nothing wrong; folding them is the next clean-up round.
+- `/api/info` is still heavy (v185's note). The list has no "play it for me to check" button: he checks by
+  singing it again.
+- The list is only shown to a person who opens the app: nothing pushes "3 songs to check" at him.
 
 ## v185 (Dec 31, 11:07 pm) -- no player change: the PCs' copies of the app stop falling back to the old PiKaraoke view
 

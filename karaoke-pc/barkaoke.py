@@ -2612,6 +2612,8 @@ def travel_loop():
                                                "diag": travel_diag()}) or {}
             if not TRAVEL["ok"]:
                 log("home is answering:", HOME, "version", r.get("version"))
+            if report_out():                                   # "words were off" reports that waited for the link home
+                report_send()
             TRAVEL.update(at=time.time(), ok=True, songs=r.get("songs") or {}, wf=r.get("wf") or {}, err="",
                           home_version=str(r.get("version") or ""), bad_since=time.time() + 1e9)
         except Exception as ex:
@@ -2783,6 +2785,82 @@ def travel_words(title):
     return out
 
 
+# "Words were off" on a travelling player (PC version 186). The songs' words are made at home, so a report goes home:
+# home's word finder puts the song on its list, redoes it (its voice timing on the arcade PC when that is on) and
+# this PC picks the new words up as it does any words. Until 186 the button did nothing here. With no link home the
+# report waits in a small file beside the songs and is sent when home answers again.
+REPORT_OUT = {"rows": None}
+
+
+def report_out_file():
+    return os.path.join(CFG["songs"], "words", "reports-to-send.json")
+
+
+def report_out(add=None, save=False):
+    if REPORT_OUT["rows"] is None:
+        try:
+            with open(report_out_file(), encoding="utf-8") as f:
+                REPORT_OUT["rows"] = [r for r in json.load(f) if isinstance(r, dict) and r.get("file")][-100:]
+        except Exception:
+            REPORT_OUT["rows"] = []
+    if add and not any(r["file"] == add for r in REPORT_OUT["rows"]):
+        REPORT_OUT["rows"].append({"file": add, "at": time.time()})
+        save = True
+    if save:
+        try:
+            os.makedirs(os.path.dirname(report_out_file()), exist_ok=True)
+            with open(report_out_file() + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(REPORT_OUT["rows"], f)
+            os.replace(report_out_file() + ".tmp", report_out_file())
+        except OSError:
+            pass
+    return REPORT_OUT["rows"]
+
+
+def report_send():
+    """Send the waiting reports home. A song home doesn't know is dropped (it can't be redone there)."""
+    rows, sent = report_out(), 0
+    had = len(rows)
+    for r in list(rows):
+        try:
+            got = home_call("/api/remote/redo?file=%s&from=%s" % (urllib.parse.quote(r["file"]), urllib.parse.quote(travel_name())), timeout=8) or {}
+        except Exception:
+            break                                              # home isn't answering: they wait
+        if got.get("why"):
+            break                                              # home is, its word finder isn't: they wait too
+        rows.remove(r)                                         # (a song home's word finder doesn't know can't be redone: dropped)
+        sent += bool(got.get("ok"))
+    if len(rows) != had:
+        report_out(save=True)
+    if sent:
+        TRAVEL["words"].clear()                                # the songs' words are asked from home again (the new ones, once they are ready)
+    return sent
+
+
+def travel_redo(base):
+    if not base:
+        return {"ok": False, "travel": True}
+    report_out(add=base)
+    sent = 0
+    try:
+        sent = report_send()
+    except Exception as ex:
+        log("sending a words-were-off report home failed:", repr(ex)[:100])
+    left = len(report_out())
+    return {"ok": True, "travel": True, "sent": bool(sent), "waiting": left}
+
+
+def travel_reports(query=""):
+    """Home's list of reported songs (and a person's word on one, passed on), for this PC's admin page."""
+    try:
+        got = home_call("/api/remote/reports" + (("?" + query) if query else ""), timeout=8) or {}
+    except Exception:
+        got = {"rows": [], "open": 0, "needs_you": 0, "home": False}
+    if isinstance(got, dict):
+        got["travel"], got["waiting"] = True, len(report_out())
+    return got
+
+
 def travel_status():
     """Travelling: what the word finder's /status would say, for the songs in this line, from what home reports. The
     player's own waiting rules (hold a song while its words are lined up or fixed) then work unchanged."""
@@ -2818,6 +2896,10 @@ class TravelWords(BaseHTTPRequestHandler):
             body = travel_status()
         elif u.path == "/ok":
             body = travel_cached("okmap", "/api/remote/ok", 120) or {}
+        elif u.path == "/redo":                                # "words were off": the report goes home
+            body = travel_redo((q.get("file") or [""])[0])
+        elif u.path == "/reports":                             # home's list / &mark=ok|off|drop&file=...
+            body = travel_reports(u.query if q.get("mark") else "")
         else:
             body = {"travel": True}
         data = json.dumps(body).encode()
@@ -2841,13 +2923,31 @@ def travel_words_server():
             time.sleep(15)
 
 
-# ---------------- the ticker is off: this PC stands in for it ----------------
-# The phone app and the guest page live on the ticker. When it's unplugged, karaoke shouldn't stop: this PC runs the
-# same pages itself (ticker.py --standin, port 8080) until the ticker answers again. One address always works:
-# http://<this PC>/ (the app) and http://<this PC>/play (guests). It sends you to the ticker when it's on, else here.
-STANDIN = {"proc": None, "up": True, "fails": 0, "oks": 0, "ticker": "", "since": 0.0, "note": ""}
+# ---------------- this PC's own phone app ----------------
+# The phone app and the guests' page are this PC's own program: app.py (karaoke-pc/app in this repository, port 8080),
+# started from here. Until PC version 186 it was the ticker's program run in a "stand-in" mode (ticker.py --standin,
+# fetched from the ticker's project); the names below (STANDIN, the folder "standin") are from then.
+# - A travelling player ("Karaoke Go") starts it with the player and never looks for a ticker. (Until 186 it first
+#   waited three missed checks, ~45 s, for a ticker that isn't there, and its front door pointed phones at the
+#   ticker's address meanwhile: Andrew, Jan 1 2027, "Karaoke go should have nothing to do with bar night ticker".)
+# - At home the ticker hosts the app while it is on (his choice, Dec 12), and this PC's own app runs while it is off.
+#   One address always works: http://<this PC>/ (the app) and http://<this PC>/play (guests).
+STANDIN = {"proc": None, "up": not HOME, "fails": 0, "oks": 0, "ticker": "", "since": 0.0, "note": "", "own_fails": 0, "own_off": False}
 STANDIN_PORT = int(CFG.get("standin_port", 8080))
 STANDIN_DIR = CFG.get("standin_dir") or r"C:\ProgramData\karaoke\standin"
+
+
+def app_cmd(port):
+    """How to start this PC's phone app on a port, or None if it isn't installed. app.py is ours; a PC that doesn't
+    have it yet (an update that is half way), or on which it failed to start twice in a row, runs the ticker's
+    program in its stand-in mode, as every PC did before version 186."""
+    own, old = os.path.join(STANDIN_DIR, "app.py"), os.path.join(STANDIN_DIR, "ticker.py")
+    if os.path.exists(own) and not STANDIN["own_off"]:
+        place = ("travel:" + str(CFG.get("name") or "Karaoke Go")) if HOME else "home"
+        return [sys.executable, own, "--port", str(port), "--place", place]
+    if os.path.exists(old):
+        return [sys.executable, old, "--standin", "--port", str(port)]
+    return None
 
 
 def ticker_hosts():
@@ -2914,15 +3014,30 @@ def my_ips():
     return out
 
 
+def travel_name():
+    """A travelling player's name as people read it: "Karaoke Go" from "karaoke-go"."""
+    return re.sub(r"[-_ ]+", " ", str(CFG.get("name") or "Karaoke Go")).strip().title() or "Karaoke Go"
+
+
 def standin_running():
     p = STANDIN["proc"]
     return bool(p) and p.poll() is None
 
 
 def standin_loop():
-    script = os.path.join(STANDIN_DIR, "ticker.py")
     while True:
         try:
+            p = STANDIN["proc"]
+            if p and p.poll() is not None and STANDIN.get("own"):      # our app stopped by itself
+                if time.time() - STANDIN["since"] < 25 and not STANDIN["up"]:
+                    STANDIN["own_fails"] += 1                          # ...right after starting: it can't run here
+                    log(f"the phone app (app.py) stopped {int(time.time() - STANDIN['since'])} s after starting (see standin.log)")
+                    if STANDIN["own_fails"] >= 2 and os.path.exists(os.path.join(STANDIN_DIR, "ticker.py")):
+                        STANDIN["own_off"] = True
+                        log("the phone app failed twice: running the older copy (ticker.py --standin) until the player restarts")
+                STANDIN["proc"] = None
+            if STANDIN["own_fails"] and STANDIN.get("own") and standin_running() and time.time() - STANDIN["since"] > 60:
+                STANDIN["own_fails"] = 0                               # it runs: an early stop before this one was a one-off (an update swaps the app right after a restart)
             up = ticker_answers()
             STANDIN["fails"], STANDIN["oks"] = (0, STANDIN["oks"] + 1) if up else (STANDIN["fails"] + 1, 0)
             if STANDIN["fails"] >= 3 and STANDIN["up"]:        # ~45 s without an answer: it's off
@@ -2936,14 +3051,14 @@ def standin_loop():
                 except OSError:
                     pass
             if not STANDIN["up"] and not standin_running() and CFG.get("standin", True) and not standin_listening():
-                if os.path.exists(script):
-                    exe = sys.executable
+                cmd = app_cmd(STANDIN_PORT)
+                if cmd:
                     out = open(os.path.join(STANDIN_DIR, "standin.log"), "a")
-                    STANDIN["proc"] = subprocess.Popen([exe, script, "--standin", "--port", str(STANDIN_PORT)], cwd=STANDIN_DIR,
-                                                       stdout=out, stderr=out, **({"creationflags": HIDE} if HIDE else {}))
-                    STANDIN["since"], STANDIN["note"] = time.time(), ""
+                    STANDIN["proc"] = subprocess.Popen(cmd, cwd=STANDIN_DIR, stdout=out, stderr=out, **({"creationflags": HIDE} if HIDE else {}))
+                    STANDIN["since"], STANDIN["note"], STANDIN["own"] = time.time(), "", cmd[1].endswith("app.py")
+                    log("started the phone app:", os.path.basename(cmd[1]), " ".join(cmd[2:]))
                 else:
-                    STANDIN["note"] = "the stand-in isn't installed on this PC yet"
+                    STANDIN["note"] = "the phone app isn't installed on this PC yet"
             if STANDIN["up"] and standin_running():
                 STANDIN["proc"].terminate()
                 STANDIN["proc"] = None
@@ -3028,9 +3143,9 @@ def standin_test():
     seconds, the same way standin_loop would, and reports whether they came up. Nothing guests use changes and the
     ticker doesn't have to be unplugged: /api/standin?test=1. (On Dec 11 these pages had crashed at start 174 times
     on Windows before anyone noticed; this is how to see it.)"""
-    script = os.path.join(STANDIN_DIR, "ticker.py")
     port = STANDIN_PORT + 1
-    out = {"ok": False, "installed": os.path.exists(script), "front_door": FRONT["ok"], "ticker_up": STANDIN["up"],
+    cmd = app_cmd(port)
+    out = {"ok": False, "installed": bool(cmd), "program": os.path.basename(cmd[1]) if cmd else "", "front_door": FRONT["ok"], "ticker_up": STANDIN["up"],
            "ticker": STANDIN["ticker"], "addresses": sorted(my_ips()), "tv_code": guest_qr().get("url", "")}
     try:                                                       # what apply.ps1 found when it last set the firewall
         with open(os.path.join(os.path.dirname(STANDIN_DIR.rstrip("\\/")), "firewall.txt"), encoding="utf-8", errors="replace") as f:
@@ -3048,8 +3163,7 @@ def standin_test():
     direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with open(logf, "w") as f:
-            proc = subprocess.Popen([sys.executable, script, "--standin", "--port", str(port)], cwd=STANDIN_DIR,
-                                    stdout=f, stderr=f, **({"creationflags": HIDE} if HIDE else {}))
+            proc = subprocess.Popen(cmd, cwd=STANDIN_DIR, stdout=f, stderr=f, **({"creationflags": HIDE} if HIDE else {}))
         got = {}
         while time.time() - t0 < 25 and proc.poll() is None and len(got) < 2:
             for name, path in (("guest_page", "/play"), ("app", "/")):
@@ -3057,7 +3171,7 @@ def standin_test():
                     try:
                         with direct.open(f"http://127.0.0.1:{port}{path}", timeout=3) as r:
                             body = r.read()
-                        got[name] = {"bytes": len(body), "music_only": b'class="standin"' in body}
+                        got[name] = {"bytes": len(body), "music_only": b"data-place=" in body}      # (the PC's pages say where they are; the ticker's own never do)
                     except Exception:
                         pass
             if len(got) < 2:
@@ -3094,7 +3208,7 @@ def front_door(handler, path):
         return handler.reply(302, b"", "text/plain", {"location": f"http://{STANDIN['ticker'] or ticker_hosts()[0]}{page}"})
     if standin_listening():
         return handler.reply(302, b"", "text/plain", {"location": f"http://{host}:{STANDIN_PORT}{page}"})
-    msg = STANDIN["note"] or "The ticker is off, so the karaoke PC is taking over. One moment…"
+    msg = STANDIN["note"] or (f"{travel_name()} is starting. One moment…" if HOME else "The ticker is off, so the karaoke PC is taking over. One moment…")
     body = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta http-equiv=refresh content=4><body style='font:20px system-ui;background:#0b0e14;color:#fff;text-align:center;padding:25vh 6vw'>"
             f"🎤<p>{msg}</p></body>").encode()
@@ -3147,8 +3261,9 @@ def front_target():
 
 def front_wait(handler, wants_page):
     if not wants_page:                                         # a button or a refresh from the app while neither answers
-        return handler.reply(503, {"error": "The ticker isn't answering. The karaoke PC takes over in about a minute.", "wait": True})
-    msg = STANDIN["note"] or "The ticker is off, so the karaoke PC is taking over. About a minute…"
+        return handler.reply(503, {"error": f"{travel_name()} is starting. Try again in a moment." if HOME else
+                                   "The ticker isn't answering. The karaoke PC takes over in about a minute.", "wait": True})
+    msg = STANDIN["note"] or (f"{travel_name()} is starting. One moment…" if HOME else "The ticker is off, so the karaoke PC is taking over. About a minute…")
     body = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta http-equiv=refresh content=4>"
             f"<body style='font:20px system-ui;background:#0b0e14;color:#fff;text-align:center;padding:25vh 6vw'>"
@@ -3428,6 +3543,12 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, open_mic_list())
         if u.path == "/api/remote/ok":                         # a travelling player: {youtube id: 1 words good / 0 not yet}
             return self.reply(200, WORDS_OK["ok"])
+        if u.path in ("/api/remote/redo", "/api/remote/reports"):   # a travelling player: "words were off" on a song / the list (this PC's word finder keeps it)
+            try:
+                with urllib.request.urlopen(WF_URL + u.path[len("/api/remote"):] + (("?" + u.query) if u.query else ""), timeout=8) as r:
+                    return self.reply(200, r.read())
+            except Exception:
+                return self.reply(200, {"ok": False, "rows": [], "why": "the word finder isn't answering"})
         if u.path == "/api/remote/words":                      # a travelling player: a song's words, from this PC's word finder
             try:
                 with urllib.request.urlopen(WF_URL + "/words?title=" + urllib.parse.quote((q.get("title") or [""])[0]), timeout=8) as r:

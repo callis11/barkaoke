@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- OLD-iPAD COPY made by tools/ipad/build.py from index.html. Don't edit: change index.html and rerun the build. -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Karaoke iPad">
+<meta name="application-name" content="Bar Karaoke">
+<meta name="build" content="20261211014533">
+<meta name="theme-color" content="#0b0d10">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="/ipad-manifest.json">
+<title>Karaoke iPad</title>
+<style>
+  :root { --bg:#0b0d10; --card:#151920; --line:#252b35; --text:#e9edf2; --dim:#8a94a3;
+          --gold:#ffbe00; --live:#ff3b3b; --accent:#2f8cff; }
+  [hidden] { display:none !important; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         padding:calc(env(safe-area-inset-top) + 12px) 14px 40px; }
+  h1 { font-size:20px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  /* the line at the top that says where this app is running */
+  #placeBar { margin:0 0 10px; padding:10px 12px; border-radius:12px; background:#f59e0b22; border:1px solid #f59e0b66; font-size:14px; line-height:1.35; }
+  /* At home: Karaoke on the TV, Jukebox on the PC and No music, all from the PC itself (Andrew, Dec 29). A travelling
+     player ("Karaoke Go") keeps karaoke only; it has its admin parts (.awayOnly) and its own Top 10 to tidy. */
+  body.traveller #spMode, body.traveller .homeOnly { display:none !important; }
+  #spMode button[data-sc="nomusic"] { grid-column:1 / -1; }
+  .awayOnly { display:none; } body.traveller .awayOnly { display:block; }
+  #favEdit { display:none !important; } body.traveller #favEdit { display:block !important; }
+  #pinEdit { margin-top:8px; } #pinEdit summary { cursor:pointer; font-weight:700; }
+  #pinEdit input { font:inherit; padding:10px; border-radius:10px; border:1px solid #ffffff33; background:#0006; color:inherit; }
+  .paOut { display:grid; gap:6px; margin:6px 0 0; }
+  .paOut button { font:inherit; text-align:left; padding:11px 12px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; cursor:pointer; }
+  .paOut button.on { border-color:#2ecc71; background:#2ecc7118; font-weight:700; }
+  .paOut button small { display:block; opacity:.7; font-weight:400; font-size:12px; }
+  #admBar a, #admBar button { font:inherit; font-size:14px; font-weight:700; padding:7px 12px; border-radius:999px; border:1px solid #ffffff33; background:none; color:inherit; text-decoration:none; cursor:pointer; }
+  .volBox { background:#ffffff08; border:1px solid #ffffff1a; border-radius:16px; padding:10px 12px 12px; margin:0 0 14px; }
+  .volHead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; }
+  .volRow { display:flex; align-items:center; gap:12px; }
+  .volB { width:64px; height:64px; min-width:64px; flex:0 0 64px; box-sizing:border-box; padding:0; margin:0; -webkit-appearance:none; appearance:none;
+          display:flex; align-items:center; justify-content:center; border-radius:50%; border:none; background:#4a8af4; color:#fff;
+          font-size:38px; font-weight:700; line-height:1; cursor:pointer; }   /* (old iPad Safari padded buttons: they came out as ovals, − sat low) */
+  .volB:active { transform:scale(.94); }
+  /* every button shows the tap at once (Andrew, Dec 16 on Karaoke Go: "always a delay ... I have to double click": the
+     slow little PC answers later, and with no sign the tap landed, a second tap undid the first) */
+  button:active, summary:active { filter:brightness(1.35); transform:scale(.97); transition:none; }
+  button.busy { opacity:.6; }
+  .volB { touch-action:none; user-select:none; -webkit-user-select:none; }
+  .volMid { flex:1; text-align:center; }
+  .volMid b { display:block; font-size:28px; margin-bottom:4px; }
+  .volMid input { width:100%; }
+  #tuneBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }   /* (not flex: old iPads' Safari won't open a card whose title is flex) */
+  #tuneBox > summary > small { float:right; margin-top:2px; }
+  #tuneBox > summary::-webkit-details-marker { display:none; }
+  #tuneBox > summary small { font-weight:400; opacity:.75; font-size:13px; }
+  #tuneBox[open] > summary { margin:0 0 10px; }
+  .tuneSw { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tuneSw button, .tuneCut button { font:inherit; font-weight:600; padding:13px 6px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; cursor:pointer; }
+  .tuneSw button.on, .tuneCut button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .tuneRow { display:flex; align-items:center; gap:10px; margin:10px 0 0; }
+  .tuneRow span { flex:1; font-weight:600; } .tuneRow span small { display:block; font-weight:400; opacity:.7; font-size:12px; }
+  .tuneRow b { width:70px; text-align:center; font-size:18px; }
+  .tuneB { width:50px; height:50px; flex:0 0 50px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:30px; font-weight:700; line-height:1; cursor:pointer; touch-action:manipulation; }
+  .tuneB:active { transform:scale(.94); }
+  .tuneCut { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:6px 0 0; }
+  #wifiBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }
+  #wifiBox > summary::-webkit-details-marker { display:none; }
+  #wifiBox > summary > small { float:right; margin-top:2px; font-weight:400; opacity:.75; font-size:13px; }
+  #wifiList button { display:block; width:100%; text-align:left; margin:0 0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #wifiList button.on { border-color:#2ecc71; }
+  #wifiList button small { float:right; opacity:.7; font-weight:400; }
+  #cornBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }   /* (not flex: old iPads' Safari won't open a card whose title is flex) */
+  #cornBox > summary > small { float:right; margin-top:2px; }
+  #cornBox > summary::-webkit-details-marker { display:none; }
+  #cornBox > summary small { font-weight:400; opacity:.75; font-size:13px; }
+  #cornBox[open] > summary { margin:0 0 10px; }
+  .cornGrid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin:0 0 10px; }
+  .cornGrid.two { grid-template-columns:1fr 1fr; }
+  .cornGrid button { font:inherit; font-weight:600; padding:12px 4px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; cursor:pointer; }
+  .cornGrid button.on { border-color:#2ecc71; background:#2ecc7118; }
+  #cornBox.cornOff .cornMore { opacity:.4; pointer-events:none; }
+  #cornFavs button { position:relative; padding-right:30px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cornFavs button i { position:absolute; right:0; top:0; bottom:0; width:30px; display:flex; align-items:center; justify-content:center; font-style:normal; opacity:.55; }
+  #cornPad { height:160px; border-radius:14px; border:2px dashed #ffffff3a; background:#ffffff08; touch-action:none; user-select:none; -webkit-user-select:none;
+    display:flex; align-items:center; justify-content:center; text-align:center; padding:12px; margin:0 0 8px; opacity:.9; }
+  #cornPad.down { border-color:#2ecc71; background:#2ecc7112; }
+  #cornBox.cornOld .cornNew { display:none; }
+  .cornLink { display:flex; gap:8px; margin:0 0 10px; }
+  .cornLink input { flex:1; min-width:0; font:inherit; padding:11px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; }
+  #tuneBox.tuneOff #tuneKnobs, #tuneBox.tuneOld #tuneKnobs, #tuneBox.tuneOld .tuneSw { opacity:.4; pointer-events:none; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  details.sec { border-top:1px solid var(--line, #2a2f3a); padding:2px 0; }
+  details.sec > summary { list-style:none; cursor:pointer; font-weight:600; font-size:17px; padding:12px 0; display:flex; justify-content:space-between; }
+  details.sec > summary::-webkit-details-marker { display:none; }
+  details.sec > summary::after { content:"▾"; opacity:.6; }
+  details.sec[open] > summary::after { content:"▴"; }
+  details.sec[open] { padding-bottom:10px; }
+  summary input { -webkit-appearance:none; appearance:none; flex:0 0 auto; width:52px; height:30px; border-radius:15px;
+                  background:#3a4150; position:relative; cursor:pointer; transition:background .2s; margin:0; }
+  summary input::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
+                         background:#fff; box-shadow:0 1px 3px #0008; transition:left .2s; }
+  summary input:checked { background:#2ecc71; }
+  summary input:checked::after { left:25px; }
+  .lbl { font-weight:600; margin:14px 0 6px; }
+  @keyframes flash { 0% { background:#2ecc71; color:#000; transform:scale(.94); } 100% { background:transparent; transform:scale(1); } }
+  a.gotoSetup { color:var(--gold, #ffbe00); font-weight:600; }
+  .back { width:auto !important; padding:8px 14px !important; }
+  .goto { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; margin-top:8px; }
+  /* Home: each row is one line; tap to open it */
+  .ptiles.small { grid-template-columns:repeat(4,1fr); gap:6px; }
+  .ptiles.small button { padding:6px 2px 5px; border-radius:12px; }
+  .ptiles.small .ico { font-size:20px; }
+  .ptiles.small b { font-size:12.5px; }
+  .ptiles button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .ptiles button.on .ico { filter:none; opacity:1; }
+  .linkBtn { width:100%; background:none; border:0; color:#60a5fa; font:inherit; font-size:15px; text-align:left; padding:10px 2px 4px; }
+  /* karaoke PC remote: round, fun, small */
+  .pkCtl { display:flex; justify-content:center; align-items:flex-start; gap:14px; margin-top:12px; }
+  .pkb { width:64px; background:none; border:0; color:inherit; font:inherit; display:flex; flex-direction:column; align-items:center; gap:4px; padding:0; }
+  .pkb[hidden] { display:none; }
+  .pkb i { font-style:normal; width:52px; height:52px; border-radius:50%; display:grid; place-items:center; font-size:22px;
+           background:linear-gradient(145deg,#3b82f6,#8b5cf6); box-shadow:0 4px 14px #3b82f655; transition:transform .12s; }
+  .pkb.big i { width:62px; height:62px; font-size:26px; background:linear-gradient(145deg,#ec4899,#8b5cf6); box-shadow:0 4px 16px #ec489955; }
+  .pkb.swap i { background:linear-gradient(145deg,#f59e0b,#ec4899); box-shadow:0 4px 14px #f59e0b55; }
+  .pkb:active i { transform:scale(.9); }
+  .pkb:disabled { opacity:.5; }
+  .pkb b { font-size:12px; font-weight:600; color:var(--dim); white-space:nowrap; }
+  /* song report cards */
+  .grades { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .grades span { font-size:12px; padding:3px 8px; border-radius:999px; background:#ffffff10; }
+  .grades b { font-weight:800; margin-left:3px; }
+  .gA b { color:#2ecc71; } .gB b { color:#a3e635; } .gC b { color:#facc15; } .gD b, .gF b { color:#f87171; }
+  .cardRow { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:8px; padding:6px 0; border-top:1px solid #ffffff10; }
+  .cardRow .crT { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+  .cardRow .grades { margin:0; flex-wrap:nowrap; }
+  .cardRow button { width:auto; padding:4px 10px; font-size:13px; }
+  .ptiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .ptiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
+                  padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .ptiles .ico { font-size:30px; line-height:1.1; filter:grayscale(1); opacity:.55; }
+  .ptiles b { font-size:14px; text-align:center; line-height:1.15; }
+  .ptiles i { font-style:normal; font-size:11px; font-weight:700; letter-spacing:.5px; color:var(--dim); }
+  .ptiles button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .ptiles button.on .ico { filter:none; opacity:1; }
+  .ptiles button.on i { color:#2ecc71; }
+  .chips button .e { margin-right:4px; }
+  details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
+  .panel { display:none; } .panel.on { display:block; }
+  .chips { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
+  .chips button { flex:none; background:#1d222b; color:var(--dim); border:1px solid var(--line);
+                  border-radius:20px; padding:6px 12px; font-size:13px; }
+  .chips button.on { color:#fff; border-color:var(--accent); }
+  .chips.wrap { flex-wrap:wrap; overflow:visible; }
+  small.dim { color:var(--dim); font-size:12px; }
+  .panel { min-width:0; }          /* long picture rows never stretch the page */
+  html, body { overflow-x:hidden; }
+  /* laptop / computer screen: a wider page */
+  @media (min-width: 900px) {
+    body { max-width:1240px; margin:0 auto; padding:20px 32px 60px; }
+    .card { padding:18px 22px; }
+    .card:not(.panel) { max-width:760px; }
+    button, label.btn { cursor:pointer; }
+    .chips button:hover, .seg button:hover { border-color:var(--accent); }
+  }
+  .segLabel { align-self:center; color:var(--dim); font-size:13px; padding:0 6px 0 8px; white-space:nowrap; }
+  .game { display:flex; align-items:center; gap:10px; padding:11px 10px; border-radius:10px;
+          border:1px solid transparent; }
+  .game + .game { border-top-color:var(--line); border-radius:0; }
+  .game.on { border:1px solid var(--accent); border-radius:10px; background:#12233d; }
+  .game .teams { flex:1; font-weight:600; }
+  input[type=range] { width:100%; accent-color:var(--accent); height:28px; }
+  input[type=text] { width:100%; background:#0e1116; color:var(--text); border:1px solid var(--line);
+                     border-radius:10px; padding:12px; font-size:17px; }
+  .btn { width:100%; background:var(--accent); color:#fff; border:0; border-radius:10px;
+         padding:13px; font-size:16px; font-weight:700; margin-top:6px; }
+  .btn.ghost { background:#1d222b; color:var(--text); border:1px solid var(--line); }
+  .seg { display:flex; background:#0e1116; border:1px solid var(--line); border-radius:10px; padding:3px; margin:10px 0; }
+  .seg button { flex:1; background:none; border:0; color:var(--dim); padding:8px; border-radius:8px; font-weight:600; }
+  .seg button.on { background:#2a313c; color:#fff; }
+  .switch { display:flex; justify-content:space-between; align-items:center; margin-top:12px; }
+  /* on/off switches: a sliding toggle, and tapping anywhere on the row flips it */
+  .switch { cursor:pointer; }
+  .switch input { -webkit-appearance:none; appearance:none; flex:0 0 auto; width:52px; height:30px; border-radius:15px;
+                  background:#3a4150; position:relative; cursor:pointer; transition:background .2s; margin:0; }
+  .switch input::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
+                         background:#fff; box-shadow:0 1px 3px #0008; transition:left .2s; }
+  .switch input:checked { background:#2ecc71; }
+  .switch input:checked::after { left:25px; }
+  .hint { font-size:13px; color:var(--dim); margin:4px 0 0; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222a35;
+           border:1px solid var(--line); padding:10px 16px; border-radius:20px; font-size:14px;
+           opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.on { opacity:1; }
+  input[type=file] { display:none; }
+  input[type=color] { width:46px; height:34px; border:1px solid var(--line); border-radius:8px; background:#0e1116; padding:2px; }
+  .favRow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid #1d222b; color:var(--ink,#fff); }
+  .favRow small { color:var(--dim); } .favRow .btn { padding:4px 12px; min-width:0; }
+  .fillKinds { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin:4px 0 6px; }
+  .fillKinds button { font:inherit; font-size:14px; font-weight:700; padding:10px 6px; border-radius:10px; border:1px solid var(--line, #2a2f3a); background:#0b0d12; color:#9aa3b5; }
+  .fillKinds button small { font-weight:500; opacity:.8; }
+  .fillKinds button { border-width:2px; background:#ffffff08; color:inherit; }
+  .fillKinds button.on { border-color:#2ecc71; background:#2ecc7118; color:inherit; }
+  .fillKinds button:disabled { opacity:.4; }
+  /* karaoke PC: countdowns and the "what's coming up" timeline */
+  .cdc { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; margin:3px 4px 0 0; background:#ffffff12; color:#cfd6e4; white-space:nowrap; }
+  .cdc.go { background:#16c47f26; color:#5ee0a6; } .cdc.soon { background:#ffb02026; color:#ffc95c; } .cdc.wait { background:#ff5a5a22; color:#ff8a8a; }
+  .cdc b { font-variant-numeric:tabular-nums; }
+  .pkScale { position:relative; height:52px; margin:6px 0 10px; border-radius:8px; background:#ffffff08; overflow:hidden; }
+  .pkScale .seg { position:absolute; top:6px; height:22px; border-radius:5px; font-size:11px; line-height:22px; padding:0 5px; overflow:hidden;
+    white-space:nowrap; text-overflow:ellipsis; color:#fff; box-sizing:border-box; border:1px solid #ffffff30; }
+  .pkScale .seg.now { background:linear-gradient(90deg,#ff46c8,#a24bff); }
+  .pkScale .seg.ok { background:#2f6fe0; } .pkScale .seg.dl { background:repeating-linear-gradient(45deg,#8a6a10,#8a6a10 6px,#6b520c 6px,#6b520c 12px); }
+  .pkScale .tick { position:absolute; top:33px; font-size:10px; color:#9aa3b8; transform:translateX(-50%); font-variant-numeric:tabular-nums; }
+  .pkScale .tick::before { content:""; position:absolute; left:50%; top:-3px; width:1px; height:3px; background:#9aa3b8; }
+</style>
+</head>
+<body>
+<h1><span id="appName">Bar Karaoke</span></h1>
+
+<div id="placeBar"><span id="placeTxt">🎤 <b>Karaoke PC.</b> Music, karaoke and trivia are running from this PC, and guests use the code on its TV.</span>
+  <div id="admBar" class="awayOnly" style="margin-top:8px;display:none;gap:8px"><a href="/ipad-play">← Guest page</a><button id="admLock">🔒 Lock</button></div>
+  <details class="awayOnly" id="pinEdit"><summary>Change the admin PIN</summary>
+    <div style="display:grid;gap:6px;margin:8px 0 0"><input id="pinOld" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN now">
+      <input id="pinNew" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="New PIN (4 to 8 numbers)">
+      <button class="btn" id="pinSave">Save the new PIN</button><p class="hint" id="pinMsg" style="margin:0"></p></div></details></div>
+<div class="card panel on" data-panel="game" id="gameCard">
+  <h2>🧠 Trivia game</h2>
+  <p class="hint" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the TV and tap <b>🧠 Trivia</b>. The questions and the scores show on the TV between songs.</p>
+  <div class="switch" style="margin:0 0 10px"><span>🎬 Music videos behind the questions <small class="dim">(sing-alongs play quietly on the TV, no words)</small></span><input type="checkbox" id="trivVid"></div>
+  <div id="gameSetup">
+    <div class="ptiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(2,1fr)">
+      <button data-gt="reg"><span class="ico">🧠</span><b>Trivia</b><i>Grown-ups</i></button>
+      <button data-gt="kids"><span class="ico">🧒</span><b>Kids</b><i>Easy &amp; clean</i></button>
+    </div>
+    <div hidden id="gameKidsRow"><input type="checkbox" id="gameKids"></div>
+    <details class="sec" id="gameOpts" open><summary><span>⚙️ Game options <small class="dim" id="gameOptsSum"></small></span></summary>
+    <div id="gameGrown">
+    <div class="seg" id="gameLevel"><span class="segLabel">Difficulty</span><button data-lv="easy">😀 Easy</button><button data-lv="medium">🤔 Medium</button><button data-lv="hard">🔥 Hard</button><button data-lv="mix">🎲 Mix</button></div>
+    <div class="lbl">Questions about <small class="dim">(none picked = mix of all)</small></div>
+    <div class="chips wrap" id="gameKinds"><button data-k="SPORTS"><span class="e">🏈</span>Sports</button><button data-k="US HISTORY"><span class="e">🇺🇸</span>US history</button><button data-k="WORLD HISTORY"><span class="e">🌍</span>World history</button><button data-k="POP CULTURE"><span class="e">⭐</span>Pop culture</button><button data-k="MOVIES"><span class="e">🎬</span>Movies</button><button data-k="MUSIC"><span class="e">🎸</span>Music</button><button data-k="TV"><span class="e">📺</span>TV</button><button data-k="GEOGRAPHY"><span class="e">🗺️</span>Geography</button><button data-k="SCIENCE"><span class="e">🔬</span>Science</button><button data-k="MICHIGAN"><span class="e">🖐️</span>Michigan</button><button data-k="FOOD & DRINK"><span class="e">🍔</span>Food &amp; drink</button></div>
+    </div>
+    <div class="seg" id="gameTeams"><span class="segLabel">Play as</span><button data-t="0">👤 Solo</button><button data-t="2">2 teams</button><button data-t="3">3 teams</button><button data-t="4">4 teams</button></div>
+    <p class="hint" id="gameTeamsHint" hidden style="margin:4px 0 8px"></p>
+    <div class="seg" id="gameSets"><span class="segLabel">Rounds</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
+    <div class="seg" id="gameRounds"><span class="segLabel">Questions each</span><button data-r="5">5</button><button data-r="10">10</button><button data-r="15">15</button><button data-r="20">20</button></div>
+    <div class="seg" id="gameSecs"><span class="segLabel">Seconds</span><button data-s="10">10</button><button data-s="15">15</button><button data-s="20">20</button><button data-s="30">30</button><button data-s="45">45</button><button data-s="60">60</button></div>
+    </details>
+  </div>
+  <p class="hint" id="gameStatus" style="margin:10px 0"></p>
+  <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px">
+    <button class="btn" id="gameMain" style="font-size:19px">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on the TV</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
+  </div>
+</div>
+<div class="card panel on" data-panel="sing" id="karaCard">
+  <h2>🎵 Music</h2>
+  <div class="lbl homeOnly" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
+  <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(2,1fr)">
+    <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke on the TV</b><i>Video and words on the TV</i></button>
+    <button data-sc="jukepc"><span class="ico">💻</span><b>Jukebox on the PC</b><i>Game stays on the TV</i></button>
+    <button data-sc="nomusic"><span class="ico">🔇</span><b>No music</b><i>TV sound only</i></button>
+  </div>
+  <p class="hint" id="spModeNote" style="margin:0 0 8px"></p>
+  <div id="volBox" class="volBox">
+    <div class="volHead"><b id="volLbl">🔊 Volume</b></div>
+    <div class="volRow"><button class="volB" id="volDn" aria-label="Quieter">−</button>
+      <div class="volMid"><b id="volN">🔊</b><input type="range" id="volSl" min="0" max="100" step="1"></div>
+      <button class="volB" id="volUp" aria-label="Louder">+</button></div>
+    <p class="hint" id="volMsg" style="margin:6px 0 0"></p>
+  </div>
+  <div><div style="display:flex;align-items:center;gap:10px;margin:0 0 10px">
+    <p id="goHealth" class="hint" style="margin:0;flex:1"></p>
+    <button class="btn ghost" id="goUpd" style="width:auto;margin:0;flex:none;white-space:nowrap">🔄 Update</button></div>
+    <p id="goUpdMsg" class="hint" style="margin:-4px 0 10px" hidden></p></div>
+  <div id="pcAudio" class="volBox">
+    <div class="volRow" style="display:none"><button class="volB" id="paDn" aria-label="PC quieter">−</button>
+      <div class="volMid"><b id="paN">🔊</b><input type="range" id="paSl" min="0" max="100" step="1"></div>
+      <button class="volB" id="paUp" aria-label="PC louder">+</button></div>
+    <div class="volHead"><b>🔈 Sound comes out of</b></div>
+    <div class="paOut" id="paOut"></div>
+    <p class="hint" id="paMsg" style="margin:6px 0 0">HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.</p>
+  </div>
+  <details id="wifiBox" class="volBox awayOnly">
+    <summary><span>📶 Wi-Fi</span><small id="wifiSum"></small></summary>
+    <p class="hint" id="wifiNow" style="margin:10px 0 8px"></p>
+    <div id="wifiList"></div>
+    <div id="wifiPick" hidden style="margin:6px 0">
+      <div class="lbl" style="margin:0 0 6px" id="wifiPickName"></div>
+      <input id="wifiPw" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="This Wi-Fi's password" style="width:100%;box-sizing:border-box">
+      <label class="hint" style="display:block;margin:6px 0"><input type="checkbox" id="wifiShow"> Show password</label>
+      <button id="wifiJoin" style="width:100%">Join</button>
+    </div>
+    <button id="wifiScan" style="width:100%;margin-top:4px">🔄 Look again</button>
+    <p class="hint" id="wifiMsg" style="margin:8px 0 0">At a new house: turn on your iPhone hotspot first (Karaoke Go joins it by itself), then pick the house's Wi-Fi here. Karaoke Go switches to it; join your phone to the same Wi-Fi and scan the code on the TV again.</p>
+  </details>
+  <details id="cornBox" class="volBox">
+    <summary><span>📺 Game in the corner</span><small id="cornSum"></small></summary>
+    <div class="cornGrid two" id="cornSw"><button data-on="1">📺 On</button><button data-on="0">Off</button></div>
+    <div class="cornMore">
+      <div class="lbl" style="margin:0 0 6px">Watch on</div>
+      <div class="cornGrid" id="cornSite"></div>
+      <div class="cornLink"><input id="cornUrl" type="url" placeholder="Or paste a link to the exact game"><button class="btn" id="cornGo" style="width:auto;margin:0">Open</button></div>
+      <div class="cornNew">
+        <div class="cornLink"><input id="cornName" type="text" maxlength="24" placeholder="Name it (ESPN, Lions game…)"><button class="btn ghost" id="cornSave" style="width:auto;margin:0">⭐ Save</button></div>
+        <div class="cornGrid two" id="cornFavs"></div>
+      </div>
+      <div class="lbl" style="margin:0 0 6px">Corner</div>
+      <div class="cornGrid two" id="cornSpot"><button data-s="tl">↖️ Top left</button><button data-s="tr">↗️ Top right</button><button data-s="bl">↙️ Bottom left</button><button data-s="br">↘️ Bottom right</button></div>
+      <div class="lbl" style="margin:0 0 6px">Size</div>
+      <div class="cornGrid" id="cornSize"><button data-z="s">Small</button><button data-z="m">Medium</button><button data-z="l">Large</button></div>
+      <div class="cornGrid two" id="cornSound"><button data-v="0">🔇 Game muted</button><button data-v="1">🔊 Game sound</button></div>
+      <button class="btn ghost" id="cornBig" style="margin:0">🖱️ Make it big to pick the game</button>
+      <div class="cornNew" id="cornPadBox" hidden style="margin:10px 0 0">
+        <div id="cornPad">Slide your finger here to move the PC's mouse.<br>Tap to click.</div>
+        <div class="cornGrid" id="cornKeys"><button data-c="left">🖱️ Click</button><button data-w="1">▲ Scroll</button><button data-w="-1">▼ Scroll</button>
+          <button data-k="esc">Esc</button><button data-k="enter">↵ Enter</button><button data-k="space">⏯ Space</button></div>
+      </div>
+    </div>
+    <p class="hint" id="cornMsg" style="margin:10px 0 0"></p>
+  </details>
+  <details id="remoteBox" class="volBox">
+    <summary style="cursor:pointer;font-weight:700">⌨️ Karaoke PC remote <small style="font-weight:400;opacity:.7">mouse, keyboard, typing</small></summary>
+    <iframe id="remoteFrame" title="Karaoke PC remote" style="display:block;width:100%;height:560px;border:0;border-radius:12px;margin-top:10px;background:#0d1117"></iframe>
+    <p class="hint" style="margin:8px 0 0">Works the karaoke PC's screen from here (pick a game, search YouTube TV, Spotify). Needs the PC's version 133 or newer.</p>
+  </details>
+  
+  
+  
+  
+
+  <div id="pkBox" hidden>
+    <div id="omBox" style="margin:0 0 14px">
+      <div class="switch"><span>🎲 Open mic <small class="dim">(nobody's in line: sing-alongs with words play, anyone can grab a mic)</small></span><input type="checkbox" id="omOn"></div>
+      <div class="fillKinds" id="omKinds" style="grid-template-columns:repeat(3,1fr)">
+        <button data-k="">🎲 Random</button><button data-k="basement">🏠 <span class="placeName">Basement</span> hits</button><button data-k="taylor">✨ Taylor Swift</button><button data-k="newcountry">🆕 Today's country</button>
+        <button data-k="country">🤠 Country</button><button data-k="rock">🎸 Rock</button><button data-k="hiphop">🎧 Rap</button>
+        <button data-k="pop">🎤 Pop</button><button data-k="rnb">💜 R&amp;B</button>
+      </div>
+      <p class="hint" id="omMsg" style="margin:2px 0 0">Pick one or more. Random plays anything.</p>
+    </div>
+    <p class="hint" id="pkStat" style="margin:0 0 10px"></p>
+    <div id="pkNow" hidden style="background:#ffffff08;border-radius:12px;padding:12px;margin-bottom:10px">
+      <div style="font-weight:700" id="pkTitle"></div>
+      <div class="dim" id="pkWhoNow" style="font-size:13px"></div>
+      <div class="dim" id="pkTime" style="font-size:13px;margin-top:2px"></div>
+      <div id="pkGrade" class="grades"></div>
+      <div class="pkCtl">
+        <button class="pkb" id="pkRestart" hidden><i>⏮</i><b>Again</b></button>
+        <button class="pkb big" id="pkPause"><i>⏸</i><b>Pause</b></button>
+        <button class="pkb" id="pkSkip"><i>⏭</i><b>Skip</b></button>
+        <button class="pkb swap" id="pkSwitch" hidden><i>🎤</i><b>Karaoke</b></button>
+      </div>
+      <div id="pkVer" hidden></div>
+      <button class="linkBtn" id="pkOff" style="text-align:center;padding-top:8px">👎 Words were off on this one</button>
+      <button class="linkBtn" id="pkWrong" hidden style="text-align:center;padding-top:8px">🔁 Wrong version of this song</button>
+    </div>
+    <details class="help" id="rpBox" hidden><summary>👎 Words were off: <span id="rpSum"></span></summary><div id="rpBody" class="hint"></div></details>
+    <details class="help" id="favEdit"><summary>🏆 <span class="placeName">Basement</span> Top 10: remove songs</summary><div id="favEditBody" class="hint">Loading…</div></details>
+    <div class="lbl" style="margin:12px 0 4px">🙋 Up next</div>
+    <div class="pkScale" id="pkScale" hidden></div>
+    <div id="pkQueue" class="dim" style="font-size:14px"></div>
+    <div id="pkAlt" hidden style="margin-top:10px;padding:10px;border:1px solid #ffffff22;border-radius:12px"></div>
+    <div id="pkSearch" hidden style="margin-top:14px">
+      <div class="lbl" style="margin:0 0 6px">🔎 Add a song</div>
+      <div class="seg" id="pkKind" style="margin:0 0 8px"><span class="segLabel">Play the</span><button data-k="video">🎶 Sing along</button><button data-k="karaoke">🎤 Karaoke</button></div>
+      <div style="display:flex;gap:8px;margin-bottom:8px"><input id="pkWho" type="text" placeholder="Singer's name" style="flex:1;min-width:0;width:auto"></div>
+      <div style="display:flex;gap:8px"><input id="pkQ" type="text" placeholder="Song or artist" enterkeyhint="search" style="flex:1;min-width:0;width:auto"><button class="btn" id="pkGo" style="flex:0 0 auto;width:auto;padding:0 18px">Find</button></div>
+      <div id="pkRes" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <details id="tuneBox" class="volBox">
+    <summary><span>🎚️ Sound tune</span><small id="tuneSum"></small></summary>
+    <div class="tuneSw" id="tuneSw"><button data-on="1">🎚️ On</button><button data-on="0">Off (plain)</button></div>
+    <div id="tuneKnobs">
+      <div class="tuneRow" data-k="bass"><span>Bass<small>the boom</small></span><button class="tuneB" data-d="-1" aria-label="Less bass">−</button><b id="tuneBass"></b><button class="tuneB" data-d="1" aria-label="More bass">+</button></div>
+      <div class="tuneRow" data-k="voice"><span>Voice<small>how clear the words are</small></span><button class="tuneB" data-d="-1" aria-label="Less voice">−</button><b id="tuneVoice"></b><button class="tuneB" data-d="1" aria-label="More voice">+</button></div>
+      <div class="tuneRow" data-k="treble"><span>Treble<small>the sparkle and hiss</small></span><button class="tuneB" data-d="-1" aria-label="Less treble">−</button><b id="tuneTreble"></b><button class="tuneB" data-d="1" aria-label="More treble">+</button></div>
+      <div class="lbl" style="margin:14px 0 0">Take out the deep rumble below <small class="dim">(higher = cleaner when loud, thinner sound)</small></div>
+      <div class="tuneCut" id="tuneCut"><button data-c="0">Off</button><button data-c="60">60</button><button data-c="80">80</button><button data-c="100">100</button><button data-c="120">120</button></div>
+      <button class="btn ghost" id="tuneReset" style="margin:12px 0 0" hidden>↩️ Back to the settings worked out for the bar</button>
+    </div>
+    <p class="hint" id="tuneMsg" style="margin:10px 0 0"></p>
+  </details>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function pressHold(b, down, up) {
+  b.onpointerdown = down;
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function(ev) {
+    b.addEventListener(ev, up);
+  });
+  if (!window.PointerEvent) {
+    b.addEventListener("touchstart", function(e) {
+      down(e);
+    }, { passive: false });
+    ["touchend", "touchcancel"].forEach(function(ev) {
+      b.addEventListener(ev, up);
+    });
+    b.addEventListener("mousedown", down);
+    b.addEventListener("mouseup", up);
+    b.addEventListener("mouseleave", up);
+  }
+}
+document.addEventListener("touchstart", function() {
+}, { passive: true });
+document.addEventListener("click", function(e) {
+  var b = e.target && e.target.closest ? e.target.closest("button") : null;
+  if (!b) return;
+  b.classList.add("busy");
+  setTimeout(function() {
+    b.classList.remove("busy");
+  }, 900);
+}, true);
+document.addEventListener("click", function(e) {
+  var t = e.target, sm = t && t.closest ? t.closest("summary") : null;
+  if (!sm || !sm.parentElement || sm.parentElement.tagName !== "DETAILS") return;
+  if (t.closest("button, input, select, textarea, a") && t.closest("button, input, select, textarea, a") !== sm) return;
+  e.preventDefault();
+  sm.parentElement.open = !sm.parentElement.open;
+}, true);
+</script>
+<script>
+const $ = (s) => document.querySelector(s);
+function toast(t) {
+  const el = $("#toast");
+  el.textContent = t;
+  el.classList.add("on");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("on"), 1800);
+}
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const PLACE = document.body.dataset.place || "Basement";
+(() => {
+  const G = { kinds: [], rounds: 10, secs: 20, sets: 1, level: "mix", kids: false };
+  try {
+    Object.assign(G, JSON.parse(localStorage.getItem("game_opts") || "{}"));
+  } catch (e) {
+  }
+  let gv = { state: "off" }, timer = null;
+  const keep = () => {
+    try {
+      localStorage.setItem("game_opts", JSON.stringify(G));
+    } catch (e) {
+    }
+  };
+  const call = async (body) => {
+    const r = await fetch("/api/game", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+    const j = await r.json();
+    if (j.error) {
+      toast(j.error);
+      return;
+    }
+    gv = j;
+    paint();
+  };
+  function paint() {
+    document.querySelectorAll("#gameKinds button").forEach((b) => b.classList.toggle("on", G.kinds.includes(b.dataset.k)));
+    document.querySelectorAll("#gameRounds button").forEach((b) => b.classList.toggle("on", +b.dataset.r === G.rounds));
+    document.querySelectorAll("#gameLevel button").forEach((b) => b.classList.toggle("on", b.dataset.lv === G.level));
+    $("#gameKids").checked = !!G.kids;
+    $("#gameGrown").hidden = !!G.kids;
+    const gt = G.kids ? "kids" : "reg";
+    document.querySelectorAll("#gameType button").forEach((b) => b.classList.toggle("on", b.dataset.gt === gt));
+    document.querySelectorAll("#gameSets button").forEach((b) => b.classList.toggle("on", +b.dataset.n === G.sets));
+    document.querySelectorAll("#gameTeams button").forEach((b) => b.classList.toggle("on", +b.dataset.t === (gv.teams_n || 0)));
+    $("#gameTeamsHint").hidden = !gv.teams_n;
+    if (gv.teams_n) $("#gameTeamsHint").innerHTML = "Players pick a team on their phone (new players go to the smallest team). Teams are ranked by average score, so a small team can still win.<br>" + (gv.team_names || []).map((t) => '<b style="color:'.concat(t.color, '">').concat(t.name, "</b> ").concat(t.n)).join(" · ");
+    document.querySelectorAll("#gameSecs button").forEach((b) => b.classList.toggle("on", +b.dataset.s === G.secs));
+    $("#gameOptsSum").textContent = "(" + [
+      G.kids ? "" : { easy: "easy", medium: "medium", hard: "hard", mix: "mixed" }[G.level] + (G.kinds.length ? ", ".concat(G.kinds.length, " topic").concat(G.kinds.length > 1 ? "s" : "") : ", all topics"),
+      gv.teams_n ? "".concat(gv.teams_n, " teams") : "solo",
+      "".concat(G.sets > 1 ? G.sets + " × " : "").concat(G.rounds, " questions"),
+      "".concat(G.secs, " s")
+    ].filter(Boolean).join(" · ") + ")";
+    const st = gv.state, on = st !== "off";
+    $("#gameSetup").hidden = !(st === "off" || st === "lobby" || st === "final");
+    $("#gameEnd").hidden = !on;
+    $("#gameShow").hidden = st !== "off";
+    $("#gameMain").hidden = !(st === "off" || st === "lobby" || st === "final" || st === "break");
+    $("#gameMain").textContent = st === "final" ? "🔁 Play again" : st === "break" ? "⏭️ Start next round now" : "▶️ Start game";
+    const who = (gv.names || []).join(", ");
+    $("#gameStatus").textContent = st === "off" || st === "lobby" ? gv.players ? "".concat(gv.players, " joined: ").concat(who, ". Tap Start when everyone's in.") : "Nobody's joined yet. Everyone scans the code on the TV and types a name." : st === "go" ? "Starting…" : st === "break" ? "End of round ".concat(gv.done_set, " of ").concat(gv.sets_total, ". Next round starts in ").concat(Math.ceil(gv.left), " s.") + (gv.board && gv.board[0] ? " Leader: ".concat(gv.board[0].name, " (").concat(gv.board[0].score, ").") : "") : st === "question" ? (gv.sets_total > 1 ? "Round ".concat(gv.set, ", q") : "Q") + "uestion ".concat(gv.n, " of ").concat(gv.total, ": ").concat(gv.answered, " of ").concat(gv.players, " answered.") : st === "reveal" ? "Question ".concat(gv.n, " of ").concat(gv.total, ": ").concat(gv.got, " got it.") + (gv.board && gv.board[0] ? " Leader: ".concat(gv.board[0].name, " (").concat(gv.board[0].score, ").") : "") : st === "final" ? gv.board && gv.board[0] ? "".concat(gv.board[0].name, " wins with ").concat(gv.board[0].score, "!") : "Game over." : "";
+    clearTimeout(timer);
+    timer = setTimeout(() => call(), on ? 1500 : 3e3);
+  }
+  $("#gameKinds").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    G.kinds = G.kinds.includes(b.dataset.k) ? G.kinds.filter((k) => k !== b.dataset.k) : [...G.kinds, b.dataset.k];
+    keep();
+    paint();
+  };
+  $("#gameRounds").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) {
+      G.rounds = +b.dataset.r;
+      keep();
+      paint();
+    }
+  };
+  $("#gameLevel").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) {
+      G.level = b.dataset.lv;
+      keep();
+      paint();
+    }
+  };
+  $("#gameKids").onchange = (e) => {
+    G.kids = e.target.checked;
+    keep();
+    paint();
+  };
+  $("#gameType").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    G.kids = b.dataset.gt === "kids";
+    keep();
+    paint();
+  };
+  $("#gameTeams").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    call({ action: "teams", n: +b.dataset.t });
+    toast(+b.dataset.t ? "".concat(b.dataset.t, " teams: players pick one on their phone") : "Everyone for themselves");
+  };
+  $("#gameSets").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) {
+      G.sets = +b.dataset.n;
+      keep();
+      paint();
+    }
+  };
+  $("#gameSecs").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) {
+      G.secs = +b.dataset.s;
+      keep();
+      paint();
+    }
+  };
+  $("#gameMain").onclick = () => gv.state === "break" ? call({ action: "next" }) : call({ action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets, level: G.level, kids: G.kids });
+  $("#gameShow").onclick = () => call({ action: "open" });
+  $("#gameEnd").onclick = () => {
+    if (confirm("End the trivia game?")) call({ action: "end" });
+  };
+  call().catch(() => {
+    $("#gameCard").innerHTML = '<h2>Trivia game</h2><p class="hint">Trivia isn\'t answering on the karaoke PC. Give it a few seconds, then reload this page.</p>';
+  });
+})();
+(() => {
+  let kv = { on: false }, kt = null;
+  const kcall = async (body, q) => {
+    const r = await fetch(
+      "/api/karaoke" + (q ? "?q=" + encodeURIComponent(q) : ""),
+      body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}
+    );
+    const j = await r.json();
+    if (r.status === 403 && j.admin) {
+      location.href = "/ipad-play?admin=1";
+      throw new Error(j.error);
+    }
+    if (j.error) {
+      toast(j.error);
+      throw new Error(j.error);
+    }
+    return j;
+  };
+  const mmssP = (x) => x == null ? "–" : "".concat(Math.floor(x / 60), ":").concat(String(Math.floor(x % 60)).padStart(2, "0"));
+  let pkKind = "video";
+  try {
+    pkKind = localStorage.getItem("pk_kind2") || "video";
+  } catch (e) {
+  }
+  const chip = (name, g) => g ? '<span class="g'.concat(g, '">').concat(name, "<b>").concat(g, "</b></span>") : "";
+  let gradeFor = null, gradeAt = 0, gradeFile = null;
+  async function loadGrade(title) {
+    gradeFor = title;
+    gradeAt = Date.now();
+    try {
+      const r = await (await fetch("/api/wf?words=" + encodeURIComponent(title))).json();
+      const g = r.grade || {};
+      gradeFile = r.file || null;
+      const secs = g.secs ? ' <small class="dim">('.concat(g.secs.download != null ? Math.round(g.secs.download) + " s download + " : "").concat(Math.round(g.secs.words), " s words)</small>") : "";
+      $("#pkGrade").innerHTML = r.status === "ready" ? chip("Speed", g.speed) + chip("Words", g.words) + chip("On time", g.on_time) + chip("Fill", g.fill) + (g.parts ? "<span>Checked <b>".concat(g.parts[0], "/").concat(g.parts[1], "</b> parts</span>") : "") + secs : "<span>Words: ".concat(esc(r.status || "…"), "</span>");
+    } catch (e) {
+      $("#pkGrade").innerHTML = "";
+    }
+  }
+  $("#pkOff").onclick = async () => {
+    if (!gradeFile) return toast("Can't find this song's words yet. Try again in a moment.");
+    try {
+      const j = await wfGet("redo=" + encodeURIComponent(gradeFile));
+      toast(!j.ok ? "The word finder doesn't know that song" : j.travel && !j.sent ? "👎 Saved. It goes home as soon as home answers." : "👎 On the list: its words get redone next");
+      gradeFor = null;
+      rpLoad();
+    } catch (e) {
+      toast("Couldn't reach the karaoke PC");
+    }
+  };
+  const wfAsk = async (url, ms) => {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try {
+      const r = await fetch(url, { signal: c.signal });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({})) || {}).error || "HTTP " + r.status);
+      return await r.json();
+    } catch (e) {
+      throw new Error(e.name === "AbortError" ? "no answer in ".concat(Math.round(ms / 1e3), " s") : e.message || String(e));
+    } finally {
+      clearTimeout(t);
+    }
+  };
+  const wfGet = (what) => wfAsk("/api/wf?".concat(what), 25e3);
+  let rpAt = 0;
+  const rpPaint = (j) => {
+    const rows = j && j.rows || [], wait = j && j.waiting || 0;
+    $("#rpBox").hidden = !rows.length && !wait;
+    const need = rows.filter((r) => r.needs_you).length, busy = rows.filter((r) => r.state === "redoing" || r.state === "timing" || r.state === "again").length;
+    $("#rpSum").textContent = [need ? "".concat(need, " to check") : "", busy ? "".concat(busy, " being redone") : "", wait ? "".concat(wait, " waiting to go home") : ""].filter(Boolean).join(" · ") || "all done";
+    $("#rpBody").innerHTML = (j && j.home === false ? "<p>Can't reach home right now, so its list can't be read.</p>" : "") + rows.map((r) => '<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="color:var(--text);font-size:15px">'.concat(r.video ? "🎶" : "🎤", " ").concat(esc(r.title || r.file)).concat(r.count > 1 ? ' <small class="dim">(reported '.concat(r.count, " times)</small>") : "", "</div>\n        <div>").concat(esc(r.say || "")).concat((r.from || []).length ? " · from " + esc(r.from.join(", ")) : "", "</div>") + (r.needs_you ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost" data-rp="ok" data-f="'.concat(esc(r.file), '" style="margin:0;padding:10px">👍 Fixed</button><button class="btn ghost" data-rp="off" data-f="').concat(esc(r.file), '" style="margin:0;padding:10px">👎 Still off</button></div>') : r.state === "closed" ? "" : '<div style="margin-top:6px"><button class="btn ghost" data-rp="drop" data-f="'.concat(esc(r.file), '" style="width:auto;margin:0;padding:6px 12px">✕ Take it off the list</button></div>')) + "</div>").join("");
+  };
+  const rpLoad = async () => {
+    rpAt = Date.now();
+    try {
+      rpPaint(await wfGet("reports=1"));
+    } catch (e) {
+    }
+  };
+  $("#rpBody").onclick = async (e) => {
+    const b = e.target.closest("button[data-rp]");
+    if (!b) return;
+    b.disabled = true;
+    try {
+      rpPaint(await wfGet("mark=".concat(b.dataset.rp, "&file=") + encodeURIComponent(b.dataset.f)));
+      toast({ ok: "👍 Marked fixed", off: "👎 One more try, the slow and careful way", drop: "Taken off the list" }[b.dataset.rp]);
+    } catch (x) {
+      toast("Couldn't reach the karaoke PC");
+      b.disabled = false;
+    }
+  };
+  rpLoad();
+  setInterval(() => {
+    if (!document.hidden && Date.now() - rpAt > 55e3) rpLoad();
+  }, 15e3);
+  const pkPaint = () => {
+    const pk = kv.pikaraoke || {};
+    $("#pkStat").textContent = !pk.up ? "⚠️ Can't reach the karaoke PC at ".concat(pk.url || "?", ". Is it on and the player running?") : "✅ Connected to the karaoke PC";
+    const n = pk.now;
+    $("#pkNow").hidden = !n;
+    if (n) {
+      if (n.title !== gradeFor || Date.now() - gradeAt > 3e4) loadGrade(n.title);
+      $("#pkTitle").textContent = n.title;
+      $("#pkWhoNow").textContent = (n.kind === "video" ? "🎶 Sing along" : "🎤 Karaoke") + (n.user ? " · " + n.user : "");
+      $("#pkTime").textContent = "".concat(n.paused ? "⏸ Paused" : "▶️ Playing", " · ").concat(mmssP(n.pos), " / ").concat(mmssP(n.secs));
+      $("#pkPause").innerHTML = n.paused ? "<i>▶️</i><b>Play</b>" : "<i>⏸</i><b>Pause</b>";
+    }
+    const q = pk.queue || [];
+    $("#pkWrong").hidden = !(n && n.id);
+    $("#pkWrong").dataset.id = n && n.id || "";
+    const box = $("#pkQueue");
+    box.textContent = "";
+    if (!q.length) box.textContent = pk.next_up ? "Up next: ".concat(pk.next_up.user, " · ").concat(pk.next_up.title) : "Nothing in line.";
+    pkTL = {
+      got: Date.now(),
+      now: n && !n.paused && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : n && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : 0,
+      paused: !!(n && n.paused),
+      q
+    };
+    q.forEach((it, i) => {
+      const d = document.createElement("div");
+      d.style.cssText = "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #ffffff10";
+      const t = document.createElement("span");
+      t.style.flex = "1";
+      t.textContent = "".concat(i + 1, ". ").concat(it.user ? it.user + " · " : "").concat(it.title).concat(it.kind === "video" ? " 🎬" : "").concat(it.status === "failed" ? " (couldn't get it)" : "");
+      if (it.status !== "failed") t.insertAdjacentHTML("beforeend", '<br><span data-cd="'.concat(i, '"></span>'));
+      d.appendChild(t);
+      if (it.id) d.insertAdjacentHTML("beforeend", (i ? '<button class="btn ghost" data-up="'.concat(esc(it.id), '" style="flex:0 0 auto;width:auto;padding:4px 12px">⬆</button>') : "") + '<button class="btn ghost" data-alt="'.concat(esc(it.id), '" title="Wrong version: pick another" style="flex:0 0 auto;width:auto;padding:4px 10px">🔁</button><button class="btn ghost" data-rm="').concat(esc(it.id), '" style="flex:0 0 auto;width:auto;padding:4px 12px">✕</button>'));
+      box.appendChild(d);
+    });
+    $("#pkSearch").hidden = false;
+    $("#pkVer").hidden = !n;
+    $("#pkSwitch").hidden = $("#pkRestart").hidden = !n;
+    if (n) {
+      const [ico, nm] = n.kind === "video" ? ["🎤", "Karaoke"] : ["🎶", "Sing along"];
+      $("#pkSwitch").innerHTML = "<i>".concat(n.switching ? "⏳" : ico, "</i><b>").concat(n.switching ? "Getting it…" : nm, "</b>");
+      $("#pkSwitch").title = n.alt_ready ? "Switch to ".concat(nm.toLowerCase()) : "Switch to ".concat(nm.toLowerCase(), " (getting it)");
+      $("#pkSwitch").disabled = !!n.switching;
+      $("#pkWho").placeholder = "Singer's name";
+    }
+    document.querySelectorAll("#pkKind button").forEach((b) => b.classList.toggle("on", b.dataset.k === pkKind));
+    pkTick();
+  };
+  let pkTL = { got: 0, now: 0, q: [] };
+  const cdFmt = (s) => s >= 600 ? "~".concat(Math.round(s / 60), " min") : "".concat(Math.floor(s / 60), ":").concat(String(Math.floor(s % 60)).padStart(2, "0"));
+  const pkTick = () => {
+    const gone = (Date.now() - pkTL.got) / 1e3, left = (v) => v == null ? null : Math.max(0, v - gone);
+    pkTL.q.forEach((it, i) => {
+      const el = document.querySelector('#pkQueue [data-cd="'.concat(i, '"]'));
+      if (!el) return;
+      const r = left(it.ready_in), w = left(it.words_in), st = left(it.starts_in);
+      const chips = [];
+      if (r == null) chips.push('<span class="cdc wait">⏬ getting it ready</span>');
+      else if (r > 0) chips.push('<span class="cdc '.concat(r > 30 ? "wait" : "soon", '">⏬ ready in <b>').concat(cdFmt(r), "</b>").concat(it.progress ? " · ".concat(it.progress, "%") : "", "</span>"));
+      else chips.push('<span class="cdc go">✅ ready</span>');
+      if (w != null) chips.push(w > 0 ? '<span class="cdc '.concat(w > 60 ? "wait" : "soon", '">📝 words in <b>').concat(cdFmt(w), "</b></span>") : '<span class="cdc go">📝 words ready</span>');
+      if (st != null) chips.push('<span class="cdc">🎤 starts in <b>'.concat(cdFmt(st), "</b></span>"));
+      el.innerHTML = chips.join("");
+    });
+    const sc = $("#pkScale"), q = pkTL.q.filter((it) => it.starts_in != null);
+    sc.hidden = !q.length && !pkTL.now;
+    if (sc.hidden) return;
+    const nowLeft = pkTL.paused ? pkTL.now : Math.max(0, pkTL.now - gone);
+    const blocks = [{ a: 0, b: nowLeft, cls: "now", t: "Now" }].concat(q.map((it) => {
+      const a = left(it.starts_in), d = it.dur || 210, r = left(it.ready_in);
+      return { a, b: a + d, cls: r == null || r > 0 ? "dl" : "ok", t: (it.user || "").split(" ")[0] || it.title };
+    }));
+    const total = Math.max(120, ...blocks.map((x) => x.b)), pct = (v) => (v / total * 100).toFixed(2) + "%";
+    const step = [60, 120, 300, 600, 900, 1800].find((s) => total / s <= 6) || 3600;
+    let h = blocks.filter((x) => x.b > x.a).map((x) => '<div class="seg '.concat(x.cls, '" style="left:').concat(pct(x.a), ";width:calc(").concat(pct(x.b - x.a), ' - 2px)">').concat(esc(x.t), "</div>")).join("");
+    for (let s = 0; s <= total; s += step) h += '<div class="tick" style="left:'.concat(pct(s)).concat(s ? "" : ";transform:none", '">').concat(s ? s / 60 + "m" : "now", "</div>");
+    sc.innerHTML = h;
+  };
+  setInterval(() => {
+    if (!$("#pkScale").closest("[hidden]")) pkTick();
+  }, 1e3);
+  const pkDo = async (body, msg) => {
+    try {
+      kv = await kcall(body);
+      kpaint();
+      if (msg) toast(msg);
+    } catch (e) {
+    }
+  };
+  $("#pkPause").onclick = () => pkDo({ action: "pk_pause" });
+  $("#pkSwitch").onclick = () => pkDo({ action: "pk_switch" }, "Switching… same spot in the song");
+  $("#pkRestart").onclick = () => pkDo({ action: "pk_restart" }, "⏮ Starting over");
+  $("#pkQueue").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.rm) pkDo({ action: "pk_remove", id: b.dataset.rm }, "✕ Taken out of line");
+    else if (b.dataset.up) pkDo({ action: "pk_up", id: b.dataset.up }, "⬆ Moved up");
+    else if (b.dataset.alt) pkAlt(b.dataset.alt);
+  };
+  let pkAltFor = null, pkAltL = [];
+  const pkAlt = async (id) => {
+    const box = $("#pkAlt");
+    pkAltFor = id;
+    box.hidden = false;
+    box.innerHTML = '<div class="hint">🔎 Finding the other versions… a few seconds.</div>';
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    try {
+      const r = await kcall({ action: "pk_alts", id });
+      if (pkAltFor !== id) return;
+      pkAltL = r.alts || [];
+      box.innerHTML = '<div class="lbl" style="margin:0 0 6px">🔁 Other versions of '.concat(esc(r.song || "this song"), "</div>") + (pkAltL.length ? pkAltL.map((x, i) => '<button class="btn ghost" data-pick="'.concat(i, '" style="display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px;line-height:1.3"><b>').concat(esc(x.title), '</b><br><small class="dim">').concat(esc(x.channel || "")).concat(x.dur ? " · " + esc(x.dur) : "").concat(x.ready ? " · ✅ on the PC" : "").concat(x.words ? " · words checked" : "", "</small></button>")).join("") : '<div class="hint">No other versions found. Try the search box below.</div>') + '<p class="hint" style="margin:6px 0 0">Tap one: it takes this song\'s place in line and is used from now on. The old one won\'t be picked again.</p><button class="linkBtn" data-close="1" style="text-align:center;padding-top:6px">Never mind</button>';
+    } catch (e) {
+      box.hidden = true;
+      pkAltFor = null;
+    }
+  };
+  $("#pkWrong").onclick = () => {
+    const id = $("#pkWrong").dataset.id;
+    if (id) pkAlt(id);
+  };
+  $("#pkAlt").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const box = $("#pkAlt");
+    if (b.dataset.close) {
+      box.hidden = true;
+      pkAltFor = null;
+      return;
+    }
+    const x = pkAltL[+b.dataset.pick], id = pkAltFor;
+    if (!x || !id) return;
+    box.hidden = true;
+    pkAltFor = null;
+    pkDo({ action: "pk_swap", id, yt: x.yt, title: x.title, channel: x.channel, secs: x.secs }, "🔁 Swapped. The old one won't be picked again.");
+  };
+  $("#pkKind").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    pkKind = b.dataset.k;
+    try {
+      localStorage.setItem("pk_kind2", pkKind);
+    } catch (x) {
+    }
+    kpaint();
+    if ($("#pkQ").value.trim()) pkFind();
+  };
+  try {
+    $("#pkWho").value = localStorage.getItem("pk_who") || "";
+  } catch (e) {
+  }
+  let pkResults = [];
+  const pkFind = async () => {
+    const q = $("#pkQ").value.trim();
+    if (!q) return;
+    $("#pkRes").innerHTML = '<p class="hint">Looking…</p>';
+    try {
+      const r = await (await fetch("/api/songs?kind=" + pkKind + "&q=" + encodeURIComponent(q))).json();
+      if (r.error) {
+        $("#pkRes").innerHTML = '<p class="hint">'.concat(esc(r.error), "</p>");
+        return;
+      }
+      pkResults = r.results || [];
+      $("#pkRes").innerHTML = pkResults.map((x, i) => '<button class="btn ghost" data-i="'.concat(i, '" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin:4px 0;padding:6px">\n        ').concat(x.art ? '<img src="'.concat(esc(x.art), '" alt="" style="width:72px;height:40px;object-fit:cover;border-radius:6px">') : "", '\n        <span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">').concat(esc(x.title || x.track), '</b>\n        <small class="dim">').concat(x.ready ? "✅ Ready now" : "⏬ ~".concat(x.ready_in ? cdFmt(x.ready_in) : "1:00", " to get ready")).concat(x.artist ? " · " + esc(x.artist) : "").concat(x.dur ? " · " + esc(x.dur) : "", "</small></span></button>")).join("") || '<p class="hint">Nothing found.</p>';
+    } catch (e) {
+      $("#pkRes").innerHTML = '<p class="hint">Couldn\'t search the karaoke PC.</p>';
+    }
+  };
+  $("#pkGo").onclick = pkFind;
+  $("#pkQ").onkeydown = (e) => {
+    if (e.key === "Enter") pkFind();
+  };
+  $("#pkRes").onclick = async (e) => {
+    const b = e.target.closest("button[data-i]");
+    if (!b) return;
+    const x = pkResults[+b.dataset.i], who = $("#pkWho").value.trim() || "House";
+    try {
+      localStorage.setItem("pk_who", $("#pkWho").value.trim());
+    } catch (er) {
+    }
+    const r = await fetch("/api/songs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({ who }, x))
+    }).then((r2) => r2.json()).catch(() => ({ error: "Couldn't reach the karaoke PC" }));
+    if (r.error) {
+      toast(r.error);
+      return;
+    }
+    toast(x.ready ? "🎤 ".concat(who, " is in line") : "⏬ Getting it ready for ".concat(who));
+    $("#pkRes").innerHTML = "";
+    $("#pkQ").value = "";
+    kv = await kcall().catch(() => kv);
+    kpaint();
+  };
+  $("#pkSkip").onclick = () => pkDo({ action: "pk_skip" }, "⏭ Skipped");
+  async function favLoad() {
+    let r;
+    try {
+      r = await (await fetch("/api/songs")).json();
+    } catch (e) {
+      $("#favEditBody").textContent = "Couldn't load the list.";
+      return;
+    }
+    const L = (r.faves || []).slice(0, 25);
+    $("#favEditBody").innerHTML = (L.length ? L.map((f, i) => '<div class="favRow"><span>'.concat(i + 1, ". <b>").concat(esc(f.track), "</b>").concat(f.artist ? "<small> · ".concat(esc(f.artist), "</small>") : "", "<small> · ").concat(f.n, '×</small></span>\n        <button class="btn ghost" data-hide="').concat(esc(f.uri), '" title="Remove from the list">✕</button></div>')).join("") : "Nothing played yet.") + '<p style="margin:8px 0 0">Removed songs keep counting but never show. <a href="#" id="favBack">Bring all removed songs back</a></p>';
+  }
+  $("#favEdit").ontoggle = () => {
+    if ($("#favEdit").open) favLoad();
+  };
+  $("#favEditBody").onclick = async (e) => {
+    if (e.target.id === "favBack") {
+      e.preventDefault();
+      await kcall({ action: "pk_fave_hide", uri: "*", on: false }).catch(() => {
+      });
+      toast("Removed songs are back");
+      return favLoad();
+    }
+    const b = e.target.closest("button[data-hide]");
+    if (!b) return;
+    b.closest(".favRow").style.opacity = 0.3;
+    try {
+      await kcall({ action: "pk_fave_hide", uri: b.dataset.hide });
+      toast("Removed from the " + PLACE + " Top 10");
+    } catch (x) {
+    }
+    favLoad();
+  };
+  const kpaint = () => {
+    const sp = kv.spotify || {};
+    const shown = ["pikaraoke", "jukebox"].includes(sp.mode) ? sp.mode : "";
+    window.volFollow();
+    window.tuneFollow();
+    window.cornFollow();
+    if (shown === "pikaraoke" && !window._omAt) {
+      window._omAt = 1;
+      window.omLoad();
+      setInterval(() => !document.hidden && window.omLoad(), 6e4);
+    }
+    const PKON = sp.mode === "pikaraoke";
+    $("#pkBox").hidden = !PKON;
+    $("#spModeNote").textContent = (!sp.music_on && shown !== "pikaraoke" ? null : {
+      jukebox: "Jukebox on the PC: Spotify is open on the karaoke PC. Pick the music from Spotify on your phone (choose the karaoke PC as the speaker), or with the PC remote below. Guests add songs only in Karaoke.",
+      pikaraoke: "Karaoke: the karaoke PC plays, guests add songs with the code on its TV. Put the TV on the PC with the TV's own remote."
+    }[shown]) || "No music: the karaoke PC is quiet. Pick Karaoke or Jukebox to start again.";
+    if (PKON) pkPaint();
+    const lit = !sp.music_on && shown !== "pikaraoke" ? "nomusic" : shown === "jukebox" ? "jukepc" : shown;
+    document.querySelectorAll("#spMode button").forEach((b) => b.classList.toggle("on", b.dataset.sc === lit));
+    document.body.classList.toggle("juke", sp.mode === "jukebox");
+    clearTimeout(kt);
+    kt = setTimeout(() => (document.hidden ? Promise.resolve(kv) : kcall()).then((v) => {
+      kv = v;
+      kpaint();
+    }).catch(() => kpaint()), 4e3);
+  };
+  $("#spMode").onclick = async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    b.classList.remove("flash");
+    void b.offsetWidth;
+    b.classList.add("flash");
+    const sc = b.dataset.sc;
+    const pc = (body) => fetch("/api/karaoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => ({}));
+    const out = (kind) => pc({ action: "pc_out", kind }).then((j) => {
+      if (j && j.audio && window.paPaint) window.paPaint(j.audio);
+    });
+    document.querySelectorAll("#spMode button").forEach((x) => x.classList.toggle("on", x === b));
+    if (sc === "pikaraoke") {
+      await pc({ action: "pc_jukebox", on: false });
+      await pc({ action: "mode", mode: "pikaraoke" });
+      out("hdmi");
+      toast("🎤 Karaoke on the TV. Put the TV on the PC with the TV's remote.");
+    } else if (sc === "jukepc") {
+      await pc({ action: "mode", mode: "jukebox" });
+      const r = await pc({ action: "pc_jukebox", on: true });
+      out("jack");
+      toast(r && r.ok === false ? "⚠️ The karaoke PC didn't open Spotify: " + (r.error || "no answer") : r && r.singer_on ? "💻 Jukebox on the PC: the singer's song finishes first" : "💻 Jukebox on the PC: pick the music from Spotify on your phone");
+    } else if (sc === "nomusic") {
+      await pc({ action: "mode", mode: "off" });
+      await pc({ action: "pc_jukebox", on: false });
+      const r = await pc({ action: "pc_quiet" });
+      toast(r && r.singer_on ? "🔇 Music off after this singer's song" : "🔇 Music off");
+    } else return;
+    try {
+      kv = await kcall();
+      kpaint();
+    } catch (x) {
+    }
+  };
+  let volAsked = false;
+  const VOL_HINT = "This PC's own volume: everything it plays. Where the sound comes out is just below.";
+  const volPaint = (r) => {
+    if (!r) return;
+    $("#volLbl").textContent = "🖥️ Karaoke PC volume";
+    const known = r.level != null;
+    $("#volN").textContent = known ? r.level + "%" : "🔊";
+    $("#volSl").hidden = !known;
+    if (known && document.activeElement !== $("#volSl")) $("#volSl").value = r.level;
+    $("#volMsg").textContent = r.msg || VOL_HINT;
+  };
+  const volGo = async (body) => {
+    try {
+      const j = await kcall(Object.assign({ action: "vol", what: "karaoke" }, body));
+      kv = j;
+      kpaint();
+      volPaint(j.vol);
+    } catch (e) {
+    }
+  };
+  let volT = null, volHold = null;
+  const volTap = (d) => {
+    if ($("#volSl").hidden) return volGo({ step: d });
+    const l = Math.max(0, Math.min(100, (+$("#volSl").value || 0) + d));
+    $("#volSl").value = l;
+    $("#volN").textContent = l + "%";
+    clearTimeout(volT);
+    volT = setTimeout(() => volGo({ level: l }), 350);
+  };
+  ["volUp", "volDn"].forEach((id) => {
+    const b = $("#" + id), d = id === "volUp" ? 1 : -1;
+    const stop = () => {
+      clearTimeout(volHold);
+      clearInterval(volHold);
+      volHold = null;
+    };
+    pressHold(b, (e) => {
+      e.preventDefault();
+      volTap(d);
+      stop();
+      volHold = setTimeout(() => {
+        volHold = setInterval(() => volTap(d), 90);
+      }, 450);
+    }, stop);
+    b.oncontextmenu = (e) => e.preventDefault();
+  });
+  $("#volSl").oninput = (e) => {
+    $("#volN").textContent = e.target.value + "%";
+  };
+  $("#volSl").onchange = (e) => volGo({ level: +e.target.value });
+  window.volFollow = () => {
+    if (!volAsked) {
+      volAsked = true;
+      volGo({ step: 0 });
+    }
+  };
+  document.querySelectorAll(".placeName").forEach((el) => el.textContent = PLACE);
+  if (document.body.classList.contains("traveller")) {
+    $("#placeTxt").innerHTML = "🎤 <b>".concat(PLACE, " admin.</b> Volume, what plays when nobody's singing, and this PC's sound. Guests only see the song page.");
+    document.title = PLACE;
+    $("#appName").textContent = PLACE;
+    $("#admBar").style.display = "flex";
+    $("#admLock").onclick = async () => {
+      try {
+        await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lock: true }) });
+      } catch (e) {
+      }
+      location.href = "/play";
+    };
+    $("#pinSave").onclick = async () => {
+      const pin = $("#pinOld").value.trim(), nw = $("#pinNew").value.trim();
+      if (!/^\d{4,8}$/.test(nw)) {
+        $("#pinMsg").textContent = "The new PIN has to be 4 to 8 numbers.";
+        return;
+      }
+      try {
+        const r = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin, new: nw }) });
+        const j = await r.json().catch(() => ({}));
+        $("#pinMsg").textContent = r.ok && j.ok ? "Done. The new PIN works from now on." : j.error || "That didn't work.";
+        if (r.ok && j.ok) {
+          $("#pinOld").value = "";
+          $("#pinNew").value = "";
+        }
+      } catch (e) {
+        $("#pinMsg").textContent = "Can't reach the karaoke PC right now.";
+      }
+    };
+  }
+  {
+    const PA_ICON = { hdmi: "📺 HDMI (the TV)", jack: "🎧 3.5 mm jack / speakers", bt: "🔵 Bluetooth", usb: "🔌 USB sound" };
+    let paT = null, paHold = null;
+    const paPaint = (a) => {
+      if (!a) return;
+      const known = a.volume != null;
+      $("#paN").textContent = known ? (a.muted ? "🔇 " : "") + a.volume + "%" : "🔊";
+      $("#paSl").hidden = !known;
+      if (known && document.activeElement !== $("#paSl")) $("#paSl").value = a.volume;
+      $("#paOut").innerHTML = (a.devices || []).map((d) => d.plugged === false ? '<button disabled style="opacity:.45">'.concat(PA_ICON[d.kind] || "🔊 Sound output", "<small>").concat(esc(d.name), " · Windows sees nothing plugged in here</small></button>") : '<button data-id="'.concat(esc(d.id), '" class="').concat(d.on ? "on" : "", '">').concat(d.on ? "✅ " : "").concat(PA_ICON[d.kind] || "🔊 Sound output", "<small>").concat(esc(d.name), "</small></button>")).join("") || (a.ok ? '<p class="hint" style="margin:0">Windows shows no sound output plugged in right now.</p>' : "");
+      const one = (a.devices || []).filter((d) => d.plugged !== false).length === 1;
+      $("#paMsg").textContent = a.error || (one ? "Windows only offers this one output right now, so there's nothing to switch: the sound goes wherever it's plugged in (on small PCs the TV's HDMI sound comes out of this same one)." : "HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.");
+    };
+    window.paPaint = paPaint;
+    const paGo = async (body) => {
+      try {
+        const j = await kcall(Object.assign({ action: "pc_audio" }, body || {}));
+        paPaint(j.audio);
+      } catch (e) {
+      }
+    };
+    const paTap = (d) => {
+      if ($("#paSl").hidden) return paGo({ step: d });
+      const l = Math.max(0, Math.min(100, (+$("#paSl").value || 0) + d));
+      $("#paSl").value = l;
+      $("#paN").textContent = l + "%";
+      clearTimeout(paT);
+      paT = setTimeout(() => paGo({ volume: l }), 350);
+    };
+    ["paUp", "paDn"].forEach((id) => {
+      const b = $("#" + id), d = id === "paUp" ? 1 : -1;
+      const stop = () => {
+        clearTimeout(paHold);
+        clearInterval(paHold);
+        paHold = null;
+      };
+      pressHold(b, (e) => {
+        e.preventDefault();
+        paTap(d);
+        stop();
+        paHold = setTimeout(() => {
+          paHold = setInterval(() => paTap(d), 90);
+        }, 450);
+      }, stop);
+      b.oncontextmenu = (e) => e.preventDefault();
+    });
+    $("#paSl").oninput = (e) => {
+      $("#paN").textContent = e.target.value + "%";
+    };
+    $("#paSl").onchange = (e) => paGo({ volume: +e.target.value });
+    $("#paOut").onclick = (e) => {
+      const b = e.target.closest("button[data-id]");
+      if (b && !b.classList.contains("on")) {
+        toast("Switching the sound…");
+        paGo({ device: b.dataset.id });
+      }
+    };
+    paGo();
+    setInterval(() => {
+      if (!document.hidden && !paT) paGo();
+    }, 2e4);
+  }
+  let tuneSt = null, tuneT = null, tuneAt = 0;
+  const tuneDb = (x) => (x > 0 ? "+" : "") + (+x || 0) + " dB";
+  const tunePaint = (q) => {
+    const box = $("#tuneBox");
+    box.classList.toggle("tuneOld", !q);
+    if (!q) {
+      $("#tuneSum").textContent = "needs the PC's update";
+      $("#tuneMsg").textContent = "⚠️ The karaoke PC gets this with its next update (version 124). It updates by itself within 15 minutes when nobody is singing, or press Update Karaoke on its desktop.";
+      return;
+    }
+    tuneSt = q;
+    box.classList.toggle("tuneOff", !q.on);
+    document.querySelectorAll("#tuneSw button").forEach((b) => b.classList.toggle("on", b.dataset.on === "1" === !!q.on));
+    $("#tuneBass").textContent = tuneDb(q.bass);
+    $("#tuneVoice").textContent = tuneDb(q.voice);
+    $("#tuneTreble").textContent = tuneDb(q.treble);
+    document.querySelectorAll("#tuneCut button").forEach((b) => b.classList.toggle("on", +b.dataset.c === +q.cut));
+    $("#tuneReset").hidden = !!q.tuned;
+    $("#tuneSum").textContent = !q.on ? "Off" : q.tuned ? "On · set for the bar" : "On · your settings";
+    const tv = q.tv || "", late = q.on && (tv === "wait" || tv === "none" || /^err/.test(tv));
+    $("#tuneMsg").textContent = !q.on ? "Off: the karaoke PC's songs play just as they are." : late ? "⏳ The TV screen's browser hasn't switched it on yet. It tries again by itself; if this stays, tell Claude (it says: " + tv + ")." : (q.tuned ? "Set for the bar: the deep rumble the small amp can't play is taken out and the boom is turned down a little, so it stays clean when it's loud." : "Your own settings. ↩️ puts the worked-out ones back.") + " Only the songs the karaoke PC plays: not the TV's own sound, not the mics." + (q.trim ? " It plays ".concat(q.trim, " dB quieter at the same volume number, to leave room.") : "");
+  };
+  const tuneGo = async (eq) => {
+    tuneAt = Date.now();
+    try {
+      const j = await kcall(Object.assign({ action: "pc_audio" }, eq ? { eq } : {}));
+      tunePaint(j.audio && j.audio.eq);
+    } catch (e) {
+      tunePaint(null);
+    }
+  };
+  $("#tuneSw").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) tuneGo({ on: b.dataset.on === "1" });
+  };
+  $("#tuneCut").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) tuneGo({ cut: +b.dataset.c });
+  };
+  $("#tuneReset").onclick = () => tuneGo({ reset: true });
+  document.querySelectorAll("#tuneKnobs .tuneRow").forEach((row) => row.onclick = (e) => {
+    const b = e.target.closest(".tuneB");
+    if (!b || !tuneSt) return;
+    const k = row.dataset.k, r = tuneSt.range && tuneSt.range[k] || [-12, 6];
+    tuneSt[k] = Math.max(r[0], Math.min(r[1], (+tuneSt[k] || 0) + +b.dataset.d));
+    row.querySelector("b").textContent = tuneDb(tuneSt[k]);
+    clearTimeout(tuneT);
+    tuneT = setTimeout(() => {
+      tuneT = null;
+      tuneGo({ [k]: tuneSt[k] });
+    }, 350);
+  });
+  window.tuneFollow = () => {
+    if (!tuneT && !document.hidden && Date.now() - tuneAt > 3e4) tuneGo();
+  };
+  let cornSt = null, cornAt = 0, cornScale = 2.6;
+  const cornPaint = (c) => {
+    const box = $("#cornBox");
+    if (!c || !c.ok) {
+      box.classList.add("cornOff");
+      $("#cornSum").textContent = "needs the PC's update";
+      $("#cornMsg").textContent = "⚠️ " + (c && c.error || "The karaoke PC gets this with its next update (version 129). It updates by itself within 15 minutes when nobody is singing, or press Update Karaoke on its desktop.");
+      return;
+    }
+    cornSt = c;
+    box.classList.toggle("cornOff", !c.on);
+    box.classList.toggle("cornOld", c.v !== 2);
+    $("#cornFavs").innerHTML = (c.favs || []).map((f) => '<button data-u="'.concat(esc(f.url), '" class="').concat(c.url === f.url ? "on" : "", '">').concat(esc(f.name), '<i data-x="').concat(esc(f.url), '" aria-label="Remove">✕</i></button>')).join("");
+    $("#cornPadBox").hidden = !(c.on && c.big);
+    document.querySelectorAll("#cornSw button").forEach((b) => b.classList.toggle("on", b.dataset.on === "1" === !!c.on));
+    $("#cornSite").innerHTML = (c.sites || []).map((x) => '<button data-id="'.concat(esc(x.id), '" class="').concat(!c.url && x.id === c.site ? "on" : "", '">').concat(esc(x.name), "</button>")).join("");
+    document.querySelectorAll("#cornSpot button").forEach((b) => b.classList.toggle("on", b.dataset.s === c.spot));
+    document.querySelectorAll("#cornSize button").forEach((b) => b.classList.toggle("on", b.dataset.z === c.size));
+    document.querySelectorAll("#cornSound button").forEach((b) => b.classList.toggle("on", b.dataset.v === "1" === !!c.sound));
+    if (document.activeElement !== $("#cornUrl")) $("#cornUrl").value = c.url || "";
+    $("#cornBig").textContent = c.big ? "↘️ Back to the corner" : "🖱️ Make it big to pick the game";
+    const name = c.url ? "your link" : ((c.sites || []).find((x) => x.id === c.site) || {}).name || "";
+    $("#cornSum").textContent = c.on ? "On · " + name : "Off";
+    const w = c.win || {}, behind = c.on && w.found && w.above === false;
+    const showing = c.on && c.title ? "Showing: " + c.title + ". " : "";
+    $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg : behind ? "⚠️ The PC says the game window is still behind the karaoke page. Tell Claude: it can read why from here." : !c.on ? document.body.classList.contains("traveller") ? "Shows a game in a corner of the TV, on top of the karaoke. Uses this house's internet. This little PC works hardest here: keep it Small, and if the karaoke stutters, turn the game off." : "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile)." : c.v !== 2 ? "The karaoke PC needs its next update (version 129) before the game stays in front, and for saved buttons and using this phone as the mouse. Press Update Karaoke on its desktop." : c.big ? showing + "It's big in the middle of the TV. Slide your finger on the pad to move the PC's mouse and tap to click the game you want. Signing in (first time only) is done with the PC's own keyboard. Then tap Back to the corner." : showing + "To change the game: tap a saved button, paste a link (in the YouTube TV app on your phone: Share, then Copy link), or tap Make it big and use this phone as the mouse." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
+    cornScale = c.screen && c.screen[0] ? Math.max(1.5, c.screen[0] / 700) : 2.6;
+  };
+  const cornGo = async (body) => {
+    cornAt = Date.now();
+    if (body && ("site" in body || "url" in body || "sound" in body || body.on)) toast("Opening it on the PC…");
+    try {
+      const j = await kcall(Object.assign({ action: "pc_corner" }, body || {}));
+      cornPaint(j.corner);
+      if (body && Object.keys(body).length) setTimeout(() => {
+        cornAt = 0;
+        cornGo();
+      }, 6e3);
+    } catch (e) {
+      cornPaint({ ok: false, error: "The karaoke PC didn't answer." });
+    }
+  };
+  $("#cornSw").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) cornGo({ on: b.dataset.on === "1" });
+  };
+  $("#cornSite").onclick = (e) => {
+    const b = e.target.closest("button[data-id]");
+    if (b) cornGo({ site: b.dataset.id, on: true });
+  };
+  $("#cornGo").onclick = () => {
+    const u = $("#cornUrl").value.trim();
+    if (u && !/^https:\/\//.test(u)) return toast("The link has to start with https://");
+    cornGo({ url: u, on: true });
+  };
+  $("#cornSpot").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) cornGo({ spot: b.dataset.s, big: false });
+  };
+  $("#cornSize").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) cornGo({ size: b.dataset.z, big: false });
+  };
+  $("#cornSound").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) cornGo({ sound: b.dataset.v === "1" });
+  };
+  $("#cornBig").onclick = () => cornGo({ big: !(cornSt && cornSt.big) });
+  $("#cornSave").onclick = () => {
+    const name = $("#cornName").value.trim(), u = $("#cornUrl").value.trim();
+    if (!name) return toast("Type a name for the button first");
+    if (u && !/^https:\/\//.test(u)) return toast("The link has to start with https://");
+    cornGo({ fav_add: u ? { name, url: u } : { name } }).then(() => {
+      $("#cornName").value = "";
+    });
+  };
+  $("#cornFavs").onclick = (e) => {
+    const x = e.target.closest("i[data-x]");
+    if (x) return cornGo({ fav_del: x.dataset.x });
+    const b = e.target.closest("button[data-u]");
+    if (b) cornGo({ url: b.dataset.u, on: true });
+  };
+  let padAcc = [0, 0], padBusy = false, padDown = null;
+  const padSend = async (extra) => {
+    const body = Object.assign({ action: "pc_mouse" }, extra || {});
+    if (padAcc[0] || padAcc[1]) {
+      body.dx = Math.round(padAcc[0]);
+      body.dy = Math.round(padAcc[1]);
+      padAcc = [0, 0];
+    }
+    if (Object.keys(body).length < 2) return;
+    padBusy = true;
+    try {
+      const j = await (await fetch("/api/karaoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+      if (j && j.ok === false && j.error && extra) toast(j.error);
+    } catch (e) {
+    }
+    padBusy = false;
+    if (padAcc[0] || padAcc[1]) padSend();
+  };
+  const pad = $("#cornPad");
+  pad.onpointerdown = (e) => {
+    e.preventDefault();
+    try {
+      pad.setPointerCapture(e.pointerId);
+    } catch (x) {
+    }
+    padDown = { t: Date.now(), moved: 0, x: e.clientX, y: e.clientY };
+    pad.classList.add("down");
+  };
+  pad.onpointermove = (e) => {
+    if (!padDown) return;
+    const dx = e.clientX - padDown.x, dy = e.clientY - padDown.y;
+    padDown.x = e.clientX;
+    padDown.y = e.clientY;
+    padDown.moved += Math.abs(dx) + Math.abs(dy);
+    padAcc[0] += dx * cornScale;
+    padAcc[1] += dy * cornScale;
+    if (!padBusy) padSend();
+  };
+  const padUp = () => {
+    const d = padDown;
+    padDown = null;
+    pad.classList.remove("down");
+    if (d && d.moved < 8 && Date.now() - d.t < 350) padSend({ click: "left" });
+  };
+  pad.onpointerup = padUp;
+  pad.onpointercancel = () => {
+    padDown = null;
+    pad.classList.remove("down");
+  };
+  if (!window.PointerEvent) {
+    const tp = (e) => e.touches[0] || e.changedTouches[0];
+    pad.addEventListener("touchstart", (e) => pad.onpointerdown({ preventDefault: () => e.preventDefault(), pointerId: 0, clientX: tp(e).clientX, clientY: tp(e).clientY }), { passive: false });
+    pad.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      pad.onpointermove({ clientX: tp(e).clientX, clientY: tp(e).clientY });
+    }, { passive: false });
+    pad.addEventListener("touchend", () => padUp(), false);
+  }
+  $("#cornKeys").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    padSend(b.dataset.c ? { click: b.dataset.c } : b.dataset.w ? { scroll: +b.dataset.w * 2 } : { key: b.dataset.k });
+  };
+  const goHealth = async () => {
+    if (document.hidden) return;
+    try {
+      const i = (await kcall({ action: "pc_info" })).info || {};
+      if (!i.version) return;
+      const m = i.mem || {}, t = i.travel || {};
+      const memTxt = m.free_mb ? " · memory free ".concat((m.free_mb / 1e3).toFixed(1), " GB") + (m.free_mb < 600 ? " ⚠️ low (turn the game off if it stutters)" : "") : "";
+      const home = t.home ? t.ok ? " · home ✅" : " · home ⚠️ not reachable (new songs can't come)" : "";
+      const fixes = (i.tv_fixes || {}).count ? " · screen restarted ".concat(i.tv_fixes.count, "× (last ").concat(i.tv_fixes.last, ")") : "";
+      $("#goHealth").textContent = "💻 ".concat(t.home ? "Karaoke Go" : "Karaoke PC", " v").concat(i.version, " · ").concat(i.songs || 0, " songs").concat(memTxt).concat(home).concat(fixes);
+    } catch (e) {
+    }
+  };
+  goHealth();
+  setInterval(goHealth, 2e4);
+  $("#goUpd").onclick = async () => {
+    const b = $("#goUpd"), msg = $("#goUpdMsg"), say = (t) => {
+      msg.hidden = false;
+      msg.textContent = t;
+    };
+    const ask = (body) => fetch("/api/karaoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+    b.disabled = true;
+    b.classList.add("busy");
+    const done = () => {
+      b.disabled = false;
+      b.classList.remove("busy");
+    };
+    say("Looking for a newer version…");
+    let u;
+    try {
+      u = (await ask({ action: "pc_update" })).update || {};
+    } catch (e) {
+      say("⚠️ This PC didn't answer. Try again in a minute.");
+      return done();
+    }
+    if (u.same) {
+      say("✅ Already on the newest version (" + u.have + ").");
+      return done();
+    }
+    if (!u.ok) {
+      say("⚠️ " + (u.error || "The update couldn't be started."));
+      return done();
+    }
+    say((u.latest ? "Installing version " + u.latest : "Updating") + (u.started ? " now" : " at the PC's next check (within 15 minutes)") + ". The TV's karaoke page closes and comes back by itself, and the music stops for a minute or two.");
+    const t0 = Date.now(), from = u.have;
+    const look = async () => {
+      let v = "";
+      try {
+        v = String(((await ask({ action: "pc_info" })).info || {}).version || "");
+      } catch (e) {
+      }
+      if (v && v !== from && (!u.latest || v === u.latest)) {
+        say("✅ Done: now on version " + v + ". Reload this page to get its new buttons.");
+        goHealth();
+        return done();
+      }
+      if (Date.now() - t0 > (u.started ? 8 : 20) * 6e4) {
+        say("⚠️ Not finished yet (still on " + (v || from) + "). It may still be installing: look again in a few minutes.");
+        return done();
+      }
+      setTimeout(look, 5e3);
+    };
+    setTimeout(look, 1e4);
+  };
+  $("#remoteBox").addEventListener("toggle", () => {
+    const f = $("#remoteFrame");
+    if ($("#remoteBox").open) f.src = "/remote";
+    else f.removeAttribute("src");
+  });
+  let wifiSel = null, wifiPoll = 0;
+  const wifiPaint = (w) => {
+    if (!w || !w.ok) {
+      $("#wifiSum").textContent = "";
+      $("#wifiNow").textContent = "⚠️ " + (w && w.error || "Karaoke Go didn't answer.");
+      return;
+    }
+    const n = w.now || {};
+    $("#wifiSum").textContent = n.ssid || "not on Wi-Fi";
+    $("#wifiNow").textContent = n.ssid ? "Karaoke Go is on " + n.ssid + (n.signal ? " (" + n.signal + "% signal)" : "") + "." : n.card === false ? "This PC has no Wi-Fi card (a cable, maybe)." : "Karaoke Go isn't on any Wi-Fi.";
+    $("#wifiList").innerHTML = (w.nets || []).length ? w.nets.map((x) => '<button data-s="'.concat(esc(x.ssid), '" class="').concat(x.on ? "on" : "", '">').concat(x.open ? "" : "🔒 ").concat(esc(x.ssid), "<small>").concat(x.on ? "on it" : x.known ? "known · " + x.signal + "%" : x.signal + "%", "</small></button>")).join("") : '<p class="hint">No networks seen yet. Tap Look again in a few seconds.</p>';
+    const l = w.last;
+    if (w.busy) $("#wifiMsg").textContent = "Switching to " + (l && l.ssid || "the new Wi-Fi") + "… Join your phone to it, then scan the code on the TV again.";
+    else if (l && Date.now() / 1e3 - l.at < 600) $("#wifiMsg").textContent = (l.ok ? "✅ " : "⚠️ ") + l.msg;
+  };
+  const wifiGo = async (body) => {
+    try {
+      const j = await kcall(Object.assign({ action: "pc_wifi" }, body || {}));
+      wifiPaint(j);
+      return j;
+    } catch (e) {
+      wifiPaint({ ok: false, error: "Karaoke Go didn't answer." });
+    }
+  };
+  $("#wifiBox").addEventListener("toggle", () => {
+    clearInterval(wifiPoll);
+    if ($("#wifiBox").open) {
+      wifiGo({ scan: true });
+      wifiPoll = setInterval(() => {
+        if (!document.hidden) wifiGo();
+      }, 6e3);
+    }
+  });
+  $("#wifiScan").onclick = () => {
+    toast("Looking…");
+    wifiGo({ scan: true });
+  };
+  $("#wifiList").onclick = (e) => {
+    const b = e.target.closest("button[data-s]");
+    if (!b) return;
+    wifiSel = b.dataset.s;
+    $("#wifiPick").hidden = false;
+    $("#wifiPw").value = "";
+    $("#wifiPickName").textContent = "Join " + wifiSel + ":";
+    $("#wifiPw").focus();
+  };
+  $("#wifiShow").onchange = () => {
+    $("#wifiPw").type = $("#wifiShow").checked ? "text" : "password";
+  };
+  $("#wifiJoin").onclick = async () => {
+    if (!wifiSel) return;
+    const pw = $("#wifiPw").value;
+    if (pw && (pw.length < 8 || pw.length > 63)) return toast("Wi-Fi passwords are 8 to 63 characters");
+    const j = await wifiGo({ join: wifiSel, password: pw });
+    if (j && j.ok) {
+      $("#wifiPick").hidden = true;
+      $("#wifiPw").value = "";
+      $("#wifiMsg").textContent = j.msg;
+    } else if (j && j.error) toast(j.error);
+  };
+  window.cornFollow = () => {
+    if (!document.hidden && Date.now() - cornAt > 3e4) cornGo();
+  };
+  let omSt = null;
+  const omPaint = (o) => {
+    if (!o) return;
+    if (o.err) {
+      document.querySelectorAll("#omKinds button").forEach((b) => {
+        b.disabled = true;
+        b.classList.remove("on");
+      });
+      $("#omMsg").textContent = "⚠️ The karaoke PC needs its update first (press Update Karaoke on its desktop, or wait up to 15 minutes), then reload this page.";
+      return;
+    }
+    omSt = o;
+    $("#omOn").checked = !!o.on;
+    if ($("#trivVid")) $("#trivVid").checked = !!o.trivia_video;
+    const picked = o.picked || [], cnt = {};
+    (o.genres || []).forEach((g) => cnt[g.k] = g.songs);
+    document.querySelectorAll("#omKinds button").forEach((b) => {
+      const k = b.dataset.k;
+      b.classList.toggle("on", k ? picked.includes(k) : !picked.length);
+      b.disabled = !o.on;
+      let sm = b.querySelector("small");
+      if (!sm) {
+        sm = document.createElement("small");
+        b.append(sm);
+      }
+      sm.textContent = k && cnt[k] != null ? " " + cnt[k] : "";
+    });
+    const learning = o.total && o.looked_up < o.total ? " Still sorting songs into genres: ".concat(o.looked_up, " of ").concat(o.total, " so far.") : "";
+    const few = o.few ? "Not enough of those on the karaoke PC yet, so it's playing anything for now." : "Only those.";
+    const hitsNote = picked.includes("basement") && !o.few ? PLACE === "Basement" ? " Basement hits = the songs played most down here." : " ".concat(PLACE, " hits = the songs sung most on this one.") : "";
+    $("#omMsg").textContent = (o.on ? picked.length ? few + hitsNote : "Random: any song with checked words." : "Off: the TV stays quiet when nobody's in line.") + learning;
+  };
+  const omGo = async (body) => {
+    try {
+      const j = await kcall(Object.assign({ action: "om" }, body || {}));
+      omPaint(j.om);
+    } catch (e) {
+    }
+  };
+  $("#omOn").onchange = (e) => omGo({ on: e.target.checked });
+  if ($("#trivVid")) $("#trivVid").onchange = (e) => omGo({ trivia_video: e.target.checked });
+  document.querySelectorAll("#omKinds button").forEach((b) => b.onclick = () => {
+    const k = b.dataset.k, cur = new Set(omSt && omSt.picked || []);
+    if (!k) cur.clear();
+    else if (cur.has(k)) cur.delete(k);
+    else cur.add(k);
+    omGo({ genres: [...cur] });
+  });
+  window.omLoad = () => omGo();
+  if ($("#trivVid")) $("#trivVid").onfocus = () => {
+    if (!omSt) omGo();
+  };
+  setTimeout(() => {
+    if (!omSt) omGo();
+  }, 2500);
+  kcall().then((v) => {
+    kv = v;
+    kpaint();
+  }).catch(() => {
+    $("#karaCard").innerHTML = '<h2>Karaoke</h2><p class="hint">The app on the karaoke PC isn\'t answering. Give it a few seconds, then reload this page.</p>';
+  });
+})();
+</script>
+</body>
+</html>

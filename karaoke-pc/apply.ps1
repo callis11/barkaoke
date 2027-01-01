@@ -209,13 +209,16 @@ Stop-ScheduledTask -TaskName "Karaoke word finder" -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*wordfinder.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-ScheduledTask -TaskName "Karaoke word finder"
 Write-Host "apply: Spotify words engine (hears the TV through the U-Phono)"
-# ticker.py, pictures.py and (further down) the two phone pages are the TICKER's files: they still live in
-# github.com/callis11/bar-ticker and are fetched from there. Making them this repository's own is the next step.
+# This engine is the TICKER's (it puts Spotify's words on the ticker's LEDs): ticker.py and pictures.py live in
+# github.com/callis11/bar-ticker. They are fetched only on a PC where the engine is turned on (engine\on.txt, see
+# below): since PC version 186 nothing else on a karaoke PC comes from the ticker's project, and a travelling
+# player never has this.
 $E = "$K\engine"
 New-Item -ItemType Directory -Force $E | Out-Null
 icacls "$E" /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null           # the engine (runs as you) saves what it learns here
-foreach ($f in @("ticker.py", "pictures.py")) {
-  Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$E\$f" }
+if ((Test-Path "$E\on.txt") -and -not $travel) {
+  foreach ($f in @("ticker.py", "pictures.py")) {
+    Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$E\$f" } }
 $launcher = @"
 import sys, runpy
 log = open(r'$E\engine.log', 'a', buffering=1, encoding='utf-8', errors='replace')
@@ -301,17 +304,19 @@ Register-ScheduledTask -TaskName "yt-dlp weekly update" -Action $yact -Trigger (
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*player_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*localhost:5555/tv*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-ScheduledTask -TaskName "Bar Karaoke player"
-Write-Host "apply: stand-in for the ticker (the apps keep working from this PC when the ticker is off)"
+Write-Host "apply: this PC's own phone app (karaoke-pc/app in this repository; nothing of it comes from the ticker's project)"
+# The app (app.py), the phone page, the guests' page and their icons are this repository's own since PC version 186.
+# Until then they were the ticker's program run as a "stand-in" (ticker.py --standin) and the ticker's pages, fetched
+# from callis11/bar-ticker. The folder keeps its old name: the Top 10, the admin PIN and the music choice live in it.
+# The ticker's old files stay where they are (nothing is deleted on the PC); the player runs app.py, and only if
+# that can't start twice in a row does it fall back to the old copy until its next restart.
 $SI = "$K\standin"
 New-Item -ItemType Directory -Force $SI | Out-Null
 icacls "$SI" /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null
-foreach ($f in @("ticker.py", "pictures.py", "index.html", "play.html", "ipad.html", "ipad-play.html", "ipad-manifest.json", "ipad-play-manifest.json", "manifest.json", "play-manifest.json", "trivia.json",
+foreach ($f in @("app.py", "index.html", "play.html", "ipad.html", "ipad-play.html", "ipad-manifest.json", "ipad-play-manifest.json", "manifest.json", "play-manifest.json", "trivia.json",
                  "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png", "play-32.png", "play-180.png", "play-192.png", "play-512.png")) {
-  Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$SI\$f" }
-New-Item -ItemType Directory -Force "$SI\fonts" | Out-Null
-foreach ($f in @("BarlowCondensed-Bold.ttf", "Oswald-SemiBold.ttf")) {
-  if (-not (Test-Path "$SI\fonts\$f")) { Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/fonts/$f" "$SI\fonts\$f" } }
-Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*--standin*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/app/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$SI\$f" }
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*--standin*" -or $_.CommandLine -like "*standin\app.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 # (the firewall rules for the front door, 80, and these pages, 8080, are made with the others at the top)
 Write-Host "apply: Update Karaoke button on the desktop"
 Get-File "https://raw.githubusercontent.com/callis11/barkaoke/$REF/karaoke-pc/update-now.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\update-now.ps1"

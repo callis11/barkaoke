@@ -50,7 +50,8 @@ PC's desktop does the same right away. So: change the code, raise the number, pu
 
 **The LED ticker.** When a [bar-ticker](https://github.com/callis11/bar-ticker) is on the network (it is looked for
 at `192.168.5.0` and `ticker.local`), the phone pages come from the ticker, the ticker shows the words as they are
-sung, and the Spotify jukebox side works. The PC notices by itself when the ticker goes away or comes back.
+sung, and the Spotify jukebox side works. The PC notices by itself when the ticker goes away or comes back. A
+travelling player never looks for one.
 
 **A helper PC with an NVIDIA card.** On that computer, in PowerShell as administrator:
 
@@ -66,19 +67,18 @@ prepared, pulled over a private link (Tailscale). It never analyzes a song. `TRA
 | Path | What it is |
 |---|---|
 | `karaoke-pc/barkaoke.py`, `tv.html` | The player: the TV page, the line of singers, song search and downloads (port 5555) |
-| `karaoke-pc/wordfinder.py` | Finds, checks and grades the words; report cards (port 5556) |
+| `karaoke-pc/app/` | The PC's own phone app: `app.py` (port 8080; the player starts it), the app page, the guests' page, their old-iPad copies, trivia. Standard Python only. Its own since PC version 186 (it used to be the ticker's program and pages) |
+| `karaoke-pc/wordfinder.py` | Finds, checks and grades the words; report cards; the "Words were off" list (port 5556) |
 | `karaoke-pc/fastvoice.py` | Times words to the singing (the fast way); also the helper PC's program |
 | `karaoke-pc/voicealign.py` | The slow way of the same, kept as a backup |
 | `karaoke-pc/apply.ps1`, `sync.ps1`, `update-now.ps1`, `pc-version.txt` | How the PC updates itself |
 | `karaoke-pc/setup-windows.ps1`, `setup-helper.ps1` | One-time setup of the karaoke PC and of a helper PC |
 | `karaoke-pc/setup-link.ps1`, `setup-travel.ps1`, `TRAVEL.md` | A travelling player: the two setup lines and how it works |
 | `tools/voice-tests/`, `tools/away-test/`, `tools/ps-check.py` | How things were tested without the real PC |
+| `tools/app-test/`, `tools/app-cut/`, `tools/ipad/` | The app's tests (real player, real pages, Chrome); how the app was cut out of the ticker's; the builder of the old-iPad copies |
 | `HANDOFF.md` | Where things stand, for whoever works on this next. Start there. |
 
 ## What is not its own yet
 
-- The phone remote and the guest page (`index.html`, `play.html`) and the program that serves them (`ticker.py`)
-  still live in the bar-ticker repository. The PC downloads its own copy from there and runs it in "music only"
-  mode. Making them Barkaoke's own is the next step.
 - The ticker's addresses (`192.168.5.0`, `ticker.local`) are built in.
 - One PC, Windows only.

@@ -3362,6 +3362,7 @@ def fast_one():
     FA["running"] = base
     t0 = time.time()
     r = fast_remote(hp, path, base, c["lines"]) if hp else None
+    by_helper = r is not None                                 # (kept with the result: the "words were off" list says who redid a song)
     if r is not None and r.get("lines"):
         try:
             with open(fast_file(base), "w", encoding="utf-8") as f:   # kept beside the song, as the local way does
@@ -3375,6 +3376,8 @@ def fast_one():
             return False
     FA["running"] = ""
     fa = {"v": FA_V, "at": time.strftime("%m-%d %H:%M"), "took": round(time.time() - t0)}
+    if by_helper:
+        fa["helper"] = HELPER["name"] or "helper"
     if r.get("error") or not r.get("lines"):
         err = fa["error"] = r.get("error") or "no lines"
         if "No module named" in err or "ModuleNotFoundError" in err:
@@ -4076,6 +4079,212 @@ def fix_secs():
     return slow
 
 
+# ---------- "Words were off": the list of songs people reported (PC version 186, Jan 1 2027) ----------
+# Andrew: "if I hit the words are off does that go into a queue to be checked and fixed" ... "a real list that also
+# works from Karaoke Go and get sent back to arcade pc and redone and reviewed". Until now /redo threw the song's saved
+# words away and did it again, first in line, and that was all: nothing kept what was reported, a sing-along was not
+# sent to the helper (the gaming / arcade PC) again, and nobody could see how it came out. Now every report is a row
+# in reports.json beside this file:
+#   reported -> its words are redone from scratch (first in line) -> a sing-along then gets its voice timing again,
+#   first in that line too (the helper on the arcade PC does it when it is on, this PC when it is not) -> the row says
+#   how it came out against what it was (did the lines move, does it pass its report card now) -> it waits for a
+#   person: "fixed" closes it, "still off" sends a sing-along through the slow, careful voice timing (the way /voice
+#   does by hand) and a karaoke version back to its first read.
+# Nothing here decides what plays: the words that play are the ones the usual work saves, exactly as before.
+REPORTS_FILE = os.path.join(HERE, "reports.json")
+REPORTS = {"rows": [], "loaded": False}
+REPORTS_LOCK = threading.Lock()
+REPORT_WAIT = 45 * 60                                         # a sing-along waits this long at most for its voice timing
+
+
+def reports_load():
+    if REPORTS["loaded"]:
+        return
+    REPORTS["loaded"] = True
+    try:
+        with open(REPORTS_FILE, encoding="utf-8") as f:
+            rows = json.load(f)
+        REPORTS["rows"] = [r for r in rows if isinstance(r, dict) and r.get("file")][-300:]
+    except (OSError, ValueError):
+        REPORTS["rows"] = []
+    for r in REPORTS["rows"]:
+        if r.get("state") in ("redoing", "timing", "again"):
+            FLAGGED.add(r["file"])
+
+
+def reports_save():
+    try:
+        tmp = REPORTS_FILE + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(REPORTS["rows"][-300:], f)
+        os.replace(tmp, REPORTS_FILE)
+    except OSError as e:
+        log("reports: couldn't save the list:", e)
+
+
+def report_snap(base):
+    """What a song's saved words are like right now: enough to tell afterwards whether a redo changed anything."""
+    c = cached(base)
+    if not c:
+        return None
+    lines = c.get("lines") or []
+    try:
+        g = grade(c, base, _lib())
+        ok = bool(plays_fine(g, is_video_name(base)))
+    except Exception:
+        g, ok = {}, None
+    return {"lines": len(lines), "times": [round(float(ln[0]), 2) for ln in lines[:400] if isinstance(ln, (list, tuple)) and ln],     # (a line is [seconds, words])
+            "source": c.get("source"), "via": c.get("via"), "overall": g.get("overall"), "on_time": g.get("on_time"), "ok": ok,
+            "voice": "fast" if (c.get("fa") or {}).get("use") else "slow" if (c.get("va") or {}).get("use") else "",
+            "helper": (c.get("fa") or {}).get("helper") or ""}
+
+
+def report_add(base, who=""):
+    """Somebody said this song's words were off. One open row a song: a second report of it adds to the count."""
+    reports_load()
+    with REPORTS_LOCK:
+        r = next((x for x in REPORTS["rows"] if x["file"] == base and x.get("state") != "closed"), None)
+        if r:
+            r["count"] = r.get("count", 1) + 1
+            r["from"] = sorted(set((r.get("from") or []) + ([who] if who else [])))
+            if r.get("state") in ("done", "failed"):           # reported again after it was redone: it goes round again
+                r.update(state="redoing", at=time.time(), before=r.get("after") or r.get("before"), after=None, note="")
+        else:
+            r = {"file": base, "title": title_of(base)[:70], "video": is_video_name(base), "at": time.time(), "first_at": time.time(),
+                 "from": [who] if who else [], "count": 1, "state": "redoing", "before": report_snap(base), "after": None, "note": "", "tries": 0}
+            REPORTS["rows"].append(r)
+        r["tries"] = r.get("tries", 0) + 1
+        FLAGGED.add(base)
+        reports_save()
+    return r
+
+
+def report_moved(a, b):
+    """How far the lines moved between two snapshots: the middle one of the changes, in seconds (None = can't compare)."""
+    if not a or not b or not a.get("times") or not b.get("times"):
+        return None
+    if abs(len(a["times"]) - len(b["times"])) > max(2, len(a["times"]) // 10):
+        return None                                           # different words altogether: nothing to line up
+    d = sorted(abs(x - y) for x, y in zip(a["times"], b["times"]))
+    return round(d[len(d) // 2], 2) if d else None
+
+
+def reports_step():
+    """Move each open row along as the usual work gets to its song. Cheap; called from the worker and by /reports."""
+    reports_load()
+    changed = False
+    with REPORTS_LOCK:
+        for r in REPORTS["rows"]:
+            if r.get("state") not in ("redoing", "timing", "again"):
+                continue
+            base = r["file"]
+            with LOCK:
+                st = STATE["files"].get(base)
+            if st in ("failed", "missing") or (st is None and time.time() - r["at"] > 600):
+                r.update(state="failed", note="the song isn't on this PC any more" if st != "failed" else "its words couldn't be worked out again", done_at=time.time())
+                FLAGGED.discard(base); changed = True
+                continue
+            c = cached(base) if st == "ready" else None
+            if not c:
+                continue                                      # still in line for its words
+            if r["state"] == "again" and r.get("video"):       # "still off": waits for the slow, careful voice timing
+                if (c.get("va") or {}).get("v") != VA_V and base in VA_FIRST and time.time() - r["at"] < 3 * REPORT_WAIT:
+                    continue
+            elif r.get("video") and CFG.get("fast", True) and not FA["off"]:
+                fa = c.get("fa") or {}
+                if fa.get("v") != FA_V and time.time() - r["at"] < REPORT_WAIT:
+                    if r["state"] != "timing":                 # its words are back: now its voice timing, first in that line
+                        r["state"] = "timing"; changed = True
+                        fast_seen(base, forget=True)
+                        FA["wait"] = 0
+                        if base not in FA_FIRST:
+                            FA_FIRST.append(base)
+                    continue
+            after = report_snap(base)
+            moved = report_moved(r.get("before"), after)
+            r.update(state="done", after=after, moved=moved, done_at=time.time(),
+                     by=("the arcade PC (%s)" % after["helper"]) if r.get("video") and after and after.get("helper") and r["state"] != "again" else
+                        "this PC's voice timing" if r.get("video") and after and (after.get("voice") or r["state"] == "again") else "this PC")
+            FLAGGED.discard(base); changed = True
+        if changed:
+            reports_save()
+    return changed
+
+
+def report_mark(base, mark):
+    """A person's word on a row: "ok" (fixed: the row is closed) or "off" (still off: one more, harder try)."""
+    reports_load()
+    with REPORTS_LOCK:
+        r = next((x for x in reversed(REPORTS["rows"]) if x["file"] == base and x.get("state") != "closed"), None)
+        if not r:
+            return None
+        if mark == "ok":
+            r.update(state="closed", verdict="fixed", closed_at=time.time())
+        elif mark == "drop":
+            r.update(state="closed", verdict="dropped", closed_at=time.time())
+        else:
+            r.update(state="again", at=time.time(), before=r.get("after") or r.get("before"), after=None, again=r.get("again", 0) + 1)
+            FLAGGED.add(base)
+        reports_save()
+    if mark == "off":
+        c = cached(base)
+        if r.get("video") and c:                               # a sing-along: the slow, careful voice timing (as /voice does)
+            if c.pop("va", None) is not None:
+                with open(cache_path(base), "w", encoding="utf-8") as f:
+                    json.dump(c, f)
+            VA_SKIP.discard(base); VA_SEEN.pop(base, None); VA_HAND.add(base); VA["off"] = ""
+            if base not in VA_FIRST:
+                VA_FIRST.append(base)
+        else:                                                  # a karaoke version: read it again from the start
+            with LOCK:
+                if base in STATE["files"]:
+                    STATE["files"].pop(base)
+                    STATE["files"] = {base: "queued", **STATE["files"]}
+            try:
+                os.remove(cache_path(base))
+            except OSError:
+                pass
+            FILL_SEEN.discard(base)
+        GRADES["at"] = 0
+    return r
+
+
+def reports_view():
+    """The list for the phone app: what still needs a person first, then what is being redone, newest first."""
+    try:
+        reports_step()
+    except Exception as e:
+        log("reports:", e)
+    ago = lambda t: None if not t else int(time.time() - t)
+    out = []
+    with REPORTS_LOCK:
+        rows = [r for r in REPORTS["rows"] if r.get("state") != "closed" or time.time() - r.get("closed_at", 0) < 14 * 86400]
+    for r in rows:
+        st, b, a = r.get("state"), r.get("before") or {}, r.get("after") or {}
+        if st == "redoing":
+            say = "Redoing its words" + (" (in line)" if STATE["files"].get(r["file"]) == "queued" else "")
+        elif st == "timing":
+            h = helper_info()
+            say = "Words redone. Voice timing next" + (": the arcade PC does it" if h.get("on") else ": this PC does it (the arcade PC's helper isn't on)")
+        elif st == "again":
+            say = "One more try, the slow and careful way" if r.get("video") else "Reading it again from the start"
+        elif st == "failed":
+            say = "Couldn't redo it: " + (r.get("note") or "")
+        elif st == "closed":
+            say = "Fixed (you said so)" if r.get("verdict") == "fixed" else "Taken off the list"
+        else:
+            m = r.get("moved")
+            how = ("nothing was saved to compare it with" if not b else "different words this time" if m is None
+                   else "the words came out the same as before" if m < 0.15 else "the lines moved about %.1f s" % m)
+            say = "Redone by %s: %s. %s" % (r.get("by") or "this PC", how, "It passes its check now." if a.get("ok") else "It still doesn't pass its check." if a.get("ok") is False else "")
+        out.append({"file": r["file"], "title": r.get("title"), "video": bool(r.get("video")), "state": st, "say": say.strip(), "count": r.get("count", 1),
+                    "from": r.get("from") or [], "ago": ago(r.get("first_at") or r.get("at")), "done_ago": ago(r.get("done_at")), "tries": r.get("tries", 1),
+                    "needs_you": st in ("done", "failed"), "before": b.get("overall"), "after": a.get("overall")})
+    order = {"done": 0, "failed": 0, "timing": 1, "redoing": 1, "again": 1, "closed": 2}
+    out.sort(key=lambda x: (order.get(x["state"], 3), x["ago"] or 0))
+    return {"rows": out[:60], "open": sum(1 for x in out if x["state"] != "closed"), "needs_you": sum(1 for x in out if x["needs_you"])}
+
+
 def worker():
     time.sleep(20)                                            # let the watcher find the songs first
     try:
@@ -4084,6 +4293,11 @@ def worker():
         log("OCR test failed:", e)
     while True:
         job = None
+        try:
+            if REPORTS["rows"] or not REPORTS["loaded"]:      # "words were off" rows follow their songs through the work below
+                reports_step()
+        except Exception as e:
+            log("reports:", e)
         try:
             if plain_one():                                   # a second or two a song, each heard song once: just a look
                 continue
@@ -4246,6 +4460,10 @@ class H(BaseHTTPRequestHandler):
             body["voice_running"] = VA["running"]
             if q.get("grades"):
                 body["grades"] = grade_summary()
+                try:
+                    body["reports"] = reports_view()
+                except Exception as e:
+                    log("reports:", e)
             if q.get("grades") or q.get("voice"):
                 body["voice"] = voice_summary()
                 body["voice"]["fast"] = fast_summary()
@@ -4317,22 +4535,35 @@ class H(BaseHTTPRequestHandler):
                 VA["off"] = ""
                 VA_FIRST.append(base)
             body = {"ok": ok, "va": (c or {}).get("va") if not ok else None}
-        elif u.path == "/redo":                                # "words were off": do this song again, first in line
+        elif u.path == "/redo":                                # "words were off": on the list, and done again, first in line
             base = q.get("file", [""])[0]
             with LOCK:
                 ok = base in STATE["files"]
-                if ok:
-                    STATE["files"].pop(base)
-                    STATE["files"] = {base: "queued", **STATE["files"]}
-                    FLAGGED.add(base)
+            row = None
             if ok:
                 try:
-                    os.remove(cache_path(base))
-                except Exception:
-                    pass
+                    row = report_add(base, urllib.parse.unquote(q.get("from", [""])[0])[:40])    # (before its words are thrown away: the row keeps what they were)
+                except Exception as e:
+                    log("reports:", e)
+                with LOCK:
+                    STATE["files"].pop(base, None)
+                    STATE["files"] = {base: "queued", **STATE["files"]}
+                    FLAGGED.add(base)
+                for old in (cache_path(base), fast_file(base)):       # its words, and the voice timing worked out for them
+                    try:
+                        os.remove(old)
+                    except Exception:
+                        pass
+                fast_seen(base, forget=True)
                 FILL_SEEN.discard(base)
                 GRADES["at"] = 0
-            body = {"ok": ok}
+            body = {"ok": ok, "listed": bool(row), "count": (row or {}).get("count")}
+        elif u.path == "/reports":                             # the list of reported songs / &mark=ok|off|drop&file=...: a person's word on one
+            if q.get("mark") and q.get("file"):
+                r = report_mark(q["file"][0], q["mark"][0])
+                body = dict(reports_view(), ok=bool(r))
+            else:
+                body = reports_view()
         else:
             self.send_response(404)
             self.end_headers()
